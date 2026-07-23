@@ -1,0 +1,73 @@
+"""
+Implements:
+    linguistic_to_tfn(intensity)           -> (l, m, u)
+    reciprocal_tfn(l, m, u)               -> (l', m', u')
+    build_tfn_matrix(intensity, n, fill_lower=True) -> l, m, u arrays
+    verify_reciprocal_property(l, m, u, n) -> (bool, violations)
+
+Scale from proposal Table 6.1:
+    Intensity 1: (1, 1, 1)
+    Intensity 2: (1/2, 1, 3/2)
+    Intensity k: ((k-1)/2, k/2+1/2, (k+1)/2) -- generalized pattern
+    Reciprocal: (1/u, 1/m, 1/l)
+"""
+import numpy as np
+
+_TFN_SCALE = {
+    1: (1.0,  1.0,  1.0),
+    2: (0.5,  1.0,  1.5),
+    3: (1.0,  1.5,  2.0),
+    4: (1.5,  2.0,  2.5),
+    5: (2.0,  2.5,  3.0),
+    6: (2.5,  3.0,  3.5),
+    7: (3.0,  3.5,  4.0),
+    8: (3.5,  4.0,  4.5),
+    9: (4.0,  4.5,  5.0),
+}
+
+def linguistic_to_tfn(intensity):
+    if intensity not in _TFN_SCALE:
+        raise ValueError(
+            f"Intensity {intensity} is out of range. Valid range: 1-9. "
+            f"Got {intensity}."
+        )
+    return _TFN_SCALE[intensity]
+
+def reciprocal_tfn(l, m, u):
+    return (1.0/u, 1.0/m, 1.0/l)
+
+def build_tfn_matrix(intensity_matrix, n, fill_lower=True):
+    l = np.ones((n, n), dtype=float)
+    m = np.ones((n, n), dtype=float)
+    u = np.ones((n, n), dtype=float)
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                l[i,j] = m[i,j] = u[i,j] = 1.0
+            elif i < j:
+                k = intensity_matrix[i][j]
+                li, mi, ui = linguistic_to_tfn(k)
+                l[i,j], m[i,j], u[i,j] = li, mi, ui
+                if fill_lower:
+                    lp, mp, up = reciprocal_tfn(li, mi, ui)
+                    l[j,i], m[j,i], u[j,i] = lp, mp, up
+            else:
+                if not fill_lower:
+                    k = intensity_matrix[i][j]
+                    li, mi, ui = linguistic_to_tfn(k)
+                    l[i,j], m[i,j], u[i,j] = li, mi, ui
+    return l, m, u
+
+def verify_reciprocal_property(l, m, u, n, tol=1e-6):
+    violations = []
+    for i in range(n):
+        for j in range(i+1, n):
+            err_l = abs(l[i,j] * u[j,i] - 1.0)
+            err_m = abs(m[i,j] * m[j,i] - 1.0)
+            err_u = abs(u[i,j] * l[j,i] - 1.0)
+            if err_l > tol or err_m > tol or err_u > tol:
+                violations.append(
+                    f"[{i},{j}]: l*u'={l[i,j]*u[j,i]:.4f} "
+                    f"m*m'={m[i,j]*m[j,i]:.4f} u*l'={u[i,j]*l[j,i]:.4f}"
+                )
+    return len(violations) == 0, violations
