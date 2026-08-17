@@ -2,13 +2,13 @@
 Implements:
     objective_function(w, l_matrix, m_matrix, u_matrix, n) -> float
 
-This is the function J(w) that solve_slsqp() minimizes (Eq. 6.12,
-Wang et al. 2008 Modified Fuzzy LLSM). It is the only module in the
-entire SLSQP pipeline that "knows" what the optimization problem is
+This is the function J(w) that solve_slsqp() minimizes (Proposal_TA
+Eq. 6.13, Wang et al. 2008 Modified Fuzzy LLSM). It is the only module in
+the entire SLSQP pipeline that "knows" what the optimization problem is
 about — everything in Phases 1–4 (linear algebra, gradient, BFGS,
 active-set QP, line search) is problem-agnostic.
 
-Eq. 6.12 — objective (minimize total logarithmic squared error):
+Eq. 6.13 — objective (minimize total logarithmic squared error):
 
     J(w) = Σ_i Σ_{j≠i} [
         (ln(wL_i) - ln(wU_j) - ln(l_ij))²  +
@@ -32,7 +32,7 @@ Why Wang et al. over Chang (1996)? Chang's extent analysis can
 produce zero weights for non-trivial criteria (a known pathology,
 documented e.g. in Wang & Chin 2011). The logarithmic least-squares
 approach never produces zero weights as long as the fuzzy matrices
-have positive entries and the constraints (Eq. 6.13) are satisfied —
+have positive entries and the constraints (Eq. 6.14) are satisfied —
 this is the entire motivation for the more complex optimization-based
 weight extraction.
 """
@@ -43,7 +43,7 @@ import math
 
 def objective_function(w, l_matrix, m_matrix, u_matrix, n):
     """
-    Evaluate J(w) from Eq. 6.12.
+    Evaluate J(w) from Eq. 6.13.
 
     Parameters
     ----------
@@ -73,7 +73,7 @@ def objective_function(w, l_matrix, m_matrix, u_matrix, n):
     ------
     ValueError
         If any weight component is <= 0. The log is undefined at 0,
-        and the constraints (Eq. 6.13 constraint 5c) should prevent
+        and the constraints (Eq. 6.14 constraint 5) should prevent
         this during optimization — but a guard here makes debugging
         easier if the solver ever produces a bad iterate.
     """
@@ -84,12 +84,12 @@ def objective_function(w, l_matrix, m_matrix, u_matrix, n):
     wU = w[2*n:3*n]
 
     # Guard: all weights must be strictly positive for log to be defined.
-    # The active-set solver enforces wL_i >= EPS_POSITIVITY (constraint 5c),
-    # but floating-point arithmetic near the boundary can occasionally
-    # produce a tiny negative. Clamp rather than raise in that case, so
-    # the gradient computation (which calls this function 6n times per
-    # outer iteration) does not abort during the first few iterations
-    # while the active-set is still finding the feasible region.
+    # The active-set solver enforces wL_i >= EPS_POSITIVITY (Eq 6.14,
+    # constraint 5), but floating-point arithmetic near the boundary can
+    # occasionally produce a tiny negative. Clamp rather than raise in
+    # that case, so the gradient computation (which calls this function
+    # 6n times per outer iteration) does not abort during the first few
+    # iterations while the active-set is still finding the feasible region.
     eps_log = 1e-300   # smallest positive float64 that log() handles
     wL = np.maximum(wL, eps_log)
     wM = np.maximum(wM, eps_log)
@@ -111,7 +111,7 @@ def objective_function(w, l_matrix, m_matrix, u_matrix, n):
             m_ij = max(float(m_matrix[i][j]), eps_log)
             u_ij = max(float(u_matrix[i][j]), eps_log)
 
-            # Eq. 6.12: three squared log-residual terms per (i,j) pair
+            # Eq. 6.13: three squared log-residual terms per (i,j) pair
             term_L = (math.log(wL[i]) - math.log(wU[j]) - math.log(l_ij)) ** 2
             term_M = (math.log(wM[i]) - math.log(wM[j]) - math.log(m_ij)) ** 2
             term_U = (math.log(wU[i]) - math.log(wL[j]) - math.log(u_ij)) ** 2
