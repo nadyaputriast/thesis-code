@@ -5,24 +5,29 @@ Implements:
     check_consistency(l_matrix, m_matrix, u_matrix, n)       -> ConsistencyResult
 
 Checks whether an expert's pairwise comparison matrix is sufficiently
-consistent before passing it to the SLSQP solver. A CR >= 0.1 means the
-expert's judgments are too contradictory — the questionnaire should be
+consistent before passing it to the SLSQP solver. A CR > 0.1 means the
+expert's judgments are too contradictory -- the questionnaire should be
 revised before running the optimizer.
 
-Saaty's Consistency Ratio:
+Saaty's Consistency Ratio, per Proposal_TA Eq. 6.6-6.12:
     CR = CI / RI
 
-    CI (Consistency Index) = (lambda_max - n) / (n - 1)
-        where lambda_max = max eigenvalue of the crisp comparison matrix,
-        approximated as: lambda_max = (1/n) * sum_i [ (Aw)_i / w_i ]
-        with w = normalized column mean weights.
+    Eq 6.6  -- Defuzzify the fuzzy comparison matrix via Center of Area:
+               a_ij = (l_ij + m_ij + u_ij) / 3
+    Eq 6.7  -- Row Geometric Mean: GM_i = (prod_j a_ij) ^ (1/n)
+    Eq 6.8  -- Normalize to priority weights: w_i = GM_i / sum_k GM_k
+    Eq 6.9  -- (A*w)_i = sum_j a_ij * w_j
+    Eq 6.10 -- lambda_i = (A*w)_i / w_i
+               lambda_max = mean of lambda_i across all i
+    Eq 6.11 -- CI (Consistency Index) = (lambda_max - n) / (n - 1)
+    Eq 6.12 -- CR (Consistency Ratio) = CI / RI
 
-    RI (Random Index) — Saaty's table for n = 1..10:
+    RI (Random Index) -- Saaty's table for n = 1..10 (proposal Table 6.2):
         n:  1     2     3     4     5     6     7     8     9    10
         RI: 0.00  0.00  0.58  0.90  1.12  1.24  1.32  1.41  1.45  1.49
 
-    CR < 0.1  → acceptable (standard threshold from Saaty 1977)
-    CR >= 0.1 → inconsistent, questionnaire should be revised
+    CR <= 0.1  -> acceptable (proposal p.21: "valid jika CR <= 0,1")
+    CR > 0.1   -> inconsistent, questionnaire should be revised
 
 """
 
@@ -46,7 +51,8 @@ _RI_TABLE = {
     10: 1.49,
 }
 
-# Standard threshold from Saaty
+# Standard threshold from Saaty. Proposal p.21: "valid jika CR <= 0,1"
+# -- inclusive, so use <= (not <) everywhere this threshold is checked.
 CR_THRESHOLD = 0.1
 
 
@@ -58,7 +64,7 @@ class ConsistencyResult:
     Attributes
     ----------
     is_consistent : bool
-        True if CR < 0.1 (acceptable per Saaty 1977).
+        True if CR <= 0.1 (acceptable per Saaty 1977, proposal Eq. 6.12).
     CR : float
         Consistency Ratio.
     CI : float
@@ -70,9 +76,10 @@ class ConsistencyResult:
     n : int
         Number of criteria.
     crisp_weights : np.ndarray, shape (n,)
-        Normalized column-mean weights used for lambda_max approximation.
-        These are NOT the final FAHP weights (those come from SLSQP) —
-        they are an intermediate artifact of the consistency check only.
+        Normalized geometric-mean priority weights (Eq 6.7/6.8) used for
+        the lambda_max approximation. These are NOT the final FAHP
+        weights (those come from SLSQP) -- they are an intermediate
+        artifact of the consistency check only.
     message : str
         Human-readable interpretation.
     """
@@ -89,9 +96,9 @@ class ConsistencyResult:
 def defuzzify_crisp_matrix(l_matrix, m_matrix, u_matrix, n):
     """
     Convert TFN comparison matrices into a single crisp comparison matrix
-    using Center of Area defuzzification per entry:
+    using Center of Area defuzzification per entry (Eq 6.6):
 
-        A_crisp[i][j] = (l_ij + m_ij + u_ij) / 3
+        a_ij = (l_ij + m_ij + u_ij) / 3
 
     This is applied entry-by-entry (not to weight vectors) to produce
     a standard crisp AHP comparison matrix for the consistency check.
@@ -122,16 +129,20 @@ def defuzzify_crisp_matrix(l_matrix, m_matrix, u_matrix, n):
 
 def compute_cr(crisp_matrix, n):
     """
-    Compute Saaty's Consistency Ratio for a crisp pairwise comparison matrix.
+    Compute Saaty's Consistency Ratio for a crisp pairwise comparison
+    matrix, using the Geometric Mean method specified in
+    Proposal_TA Eq. 6.7-6.12 (NOT the column-sum-normalization
+    approximation -- that is a different, more common textbook shortcut,
+    but it is not what this proposal specifies).
 
-    Algorithm (Saaty's practical approximation, no eigenvalue solver needed):
-    1. Normalize columns: divide each entry by its column sum.
-    2. Row means of the normalized matrix = priority weights w_i.
-    3. Compute A @ w (matrix-vector product with original matrix).
-    4. lambda_max = mean of (Aw)_i / w_i  for all i.
-    5. CI = (lambda_max - n) / (n - 1)
-    6. RI = _RI_TABLE[n]
-    7. CR = CI / RI  (CR = 0 if RI = 0, i.e. n <= 2)
+    Algorithm (Eq 6.7-6.12):
+    1. Eq 6.7: Row geometric mean  GM_i = (prod_j a_ij) ^ (1/n)
+    2. Eq 6.8: Normalize           w_i = GM_i / sum_k GM_k
+    3. Eq 6.9: (A*w)_i = sum_j a_ij * w_j
+    4. Eq 6.10: lambda_i = (A*w)_i / w_i ; lambda_max = mean_i(lambda_i)
+    5. Eq 6.11: CI = (lambda_max - n) / (n - 1)
+    6. RI = _RI_TABLE[n]  (Table 6.2)
+    7. Eq 6.12: CR = CI / RI  (CR = 0 if RI = 0, i.e. n <= 2)
 
     Parameters
     ----------
@@ -146,7 +157,7 @@ def compute_cr(crisp_matrix, n):
     RI : float
     CR : float
     weights : np.ndarray, shape (n,)
-        Intermediate priority weights (column-mean method).
+        Geometric-mean priority weights (Eq 6.7/6.8).
     """
     A = np.array(crisp_matrix, dtype=float)
 
@@ -157,33 +168,35 @@ def compute_cr(crisp_matrix, n):
             f"Golden & Wang (1989)."
         )
 
-    # Step 1: normalize each column by its sum
-    col_sums = np.sum(A, axis=0)   # shape (n,)
-    # Guard against zero column sums (degenerate matrix)
-    col_sums = np.where(col_sums == 0, 1.0, col_sums)
-    A_norm = A / col_sums[np.newaxis, :]   # broadcast division
+    # Step 1 (Eq 6.7): Geometric Mean per row (GM_i)
+    product_row = np.prod(A, axis=1)
+    GM = np.power(product_row, 1.0 / n)
 
-    # Step 2: priority weights = row means of normalized matrix
-    weights = np.mean(A_norm, axis=1)   # shape (n,)
+    # Step 2 (Eq 6.8): Normalize to get priority weights (w_i)
+    sum_GM = np.sum(GM)
+    if np.isclose(sum_GM, 0.0):
+        weights = np.ones(n) / n  # Fallback for extreme degenerate cases
+    else:
+        weights = GM / sum_GM
 
-    # Step 3: A @ w
+    # Step 3 (Eq 6.9): A @ w
     Aw = A @ weights   # plain matrix-vector product, shape (n,)
 
-    # Step 4: lambda_max = mean of Aw_i / w_i
+    # Step 4 (Eq 6.10): lambda_max = mean of Aw_i / w_i
     # Guard against w_i = 0 (shouldn't happen with valid TFN inputs)
     ratios = np.where(weights > 1e-12, Aw / weights, 0.0)
     lambda_max = float(np.mean(ratios))
 
-    # Step 5: CI
+    # Step 5 (Eq 6.11): CI
     if n == 1:
         CI = 0.0
     else:
         CI = (lambda_max - n) / (n - 1)
 
-    # Step 6: RI
+    # Step 6: RI (Table 6.2)
     RI = _RI_TABLE[n]
 
-    # Step 7: CR
+    # Step 7 (Eq 6.12): CR
     if RI == 0.0:
         CR = 0.0   # n <= 2: always consistent by definition
     else:
@@ -197,9 +210,9 @@ def check_consistency(l_matrix, m_matrix, u_matrix, n):
     Full consistency check pipeline for a TFN pairwise comparison matrix.
 
     Steps:
-        1. Defuzzify TFN matrices to crisp matrix (CoA per entry).
-        2. Compute CR via Saaty's column-mean approximation.
-        3. Return ConsistencyResult with is_consistent = (CR < 0.1).
+        1. Defuzzify TFN matrices to crisp matrix (Eq 6.6, CoA per entry).
+        2. Compute CR via Saaty's Geometric Mean method (Eq 6.7-6.12).
+        3. Return ConsistencyResult with is_consistent = (CR <= 0.1).
 
     Parameters
     ----------
@@ -214,7 +227,8 @@ def check_consistency(l_matrix, m_matrix, u_matrix, n):
     crisp = defuzzify_crisp_matrix(l_matrix, m_matrix, u_matrix, n)
     lambda_max, CI, RI, CR, weights = compute_cr(crisp, n)
 
-    is_consistent = CR < CR_THRESHOLD
+    # Proposal p.21: "valid jika CR <= 0,1" -- inclusive boundary.
+    is_consistent = CR <= CR_THRESHOLD
 
     if n <= 2:
         message = (
@@ -222,13 +236,13 @@ def check_consistency(l_matrix, m_matrix, u_matrix, n):
         )
     elif is_consistent:
         message = (
-            f"CR={CR:.4f} < {CR_THRESHOLD} — CONSISTENT. "
+            f"CR={CR:.4f} <= {CR_THRESHOLD} — CONSISTENT. "
             f"Expert judgments are acceptably consistent. "
             f"Proceed to SLSQP weight extraction."
         )
     else:
         message = (
-            f"CR={CR:.4f} >= {CR_THRESHOLD} — INCONSISTENT. "
+            f"CR={CR:.4f} > {CR_THRESHOLD} — INCONSISTENT. "
             f"Expert judgments are too contradictory. "
             f"Review and revise the questionnaire responses before "
             f"running the SLSQP solver. "
