@@ -1,5 +1,5 @@
 """
-Implements the 5 constraints of Eq. 6.13 (Wang et al. Modified Fuzzy LLSM)
+Implements the 5 constraints of Eq. 6.14 (Wang et al. Modified Fuzzy LLSM)
 as constant linear-algebra objects: A_eq, d_eq, A_ineq, d_ineq, such that
 
     h(x) = A_eq   @ x - d_eq    must equal 0      (equality constraints)
@@ -9,7 +9,7 @@ x = [wL_1..wL_n, wM_1..wM_n, wU_1..wU_n]   (length 3n)
 
 Why this module exists as a separate "build matrices" step rather than
 evaluating each constraint with a Python loop every call: all 5 constraints
-in Eq. 6.13 are LINEAR in x. That means their gradients are CONSTANT
+in Eq. 6.14 are LINEAR in x. That means their gradients are CONSTANT
 matrices that do not depend on the current iterate. This is a fact about
 the problem, not an approximation choice, and it is exactly what makes the
 linearized constraints inside the SLSQP QP subproblem (Phase 3) exact
@@ -23,7 +23,7 @@ mean (it only ever sees "A @ x - d").
 
 Constraint -> row mapping
 --------------------------
-Eq. 6.13 has 5 constraint families, for all i = 1..n:
+Eq. 6.14 has 5 constraint families, for all i = 1..n:
 
   (1) wL_i + sum_{j != i} wU_j >= 1            -> n inequality rows
   (2) wU_i + sum_{j != i} wL_j <= 1            -> n inequality rows
@@ -61,7 +61,7 @@ def _index_wU(i, n):
 
 def build_constraints(n):
     """
-    Build the constant constraint system for Eq. 6.13 given n
+    Build the constant constraint system for Eq. 6.14 given n
     (number of criteria / subcriteria being compared).
 
     Parameters
