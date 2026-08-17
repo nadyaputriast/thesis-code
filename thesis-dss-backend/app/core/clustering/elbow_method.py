@@ -19,7 +19,7 @@ def run_elbow_search(X: np.ndarray,
                      k_min: int = 3,
                      k_max: int = 10,
                      max_iter: int = 300,
-                     tol: float = 1e - 4,
+                     tol: float = 1e-4,
                      n_init: int = 10,
                      random_state: Optional[int] = None
                      ) -> List[Dict[str, Any]]:
@@ -67,7 +67,7 @@ def detect_elbow_point(k_values: np.ndarray, wcss_values: np.ndarray) -> int:
     chord_vec = p2 - p1
     chord_len = np.sqrt(np.sum(chord_vec ** 2))
     
-    if chord_len < 1e - 12:
+    if chord_len < 1e-12:
         return int(k_values[0])
     
     # step 3: perpendicular distance of every point to the chord, via the standard 2D point-to-line distance formula:
