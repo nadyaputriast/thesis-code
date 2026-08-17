@@ -5,7 +5,7 @@ import numpy as np
 _ZERO_STD_EPS = 1e-12
 
 def z_score_normalize(X: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    X = np.ndarray(X, dtype=float)
+    X = np.array(X, dtype=float)
     mean = X.mean(axis=0)
     std = X.std(axis=0, ddof=0)
     std_safe = np.where(std < _ZERO_STD_EPS, 1.0, std)
@@ -29,7 +29,7 @@ def min_max_normalize(X: np.ndarray,
         data_min = np.asarray(data_min, dtype=float)
     
     if data_max is None:
-        data_max = X.min(axis=0)
+        data_max = X.max(axis=0)
     else:
         data_max = np.asarray(data_max, dtype=float)
     
@@ -52,4 +52,4 @@ def min_max_inverse_transform(X_norm: np.ndarray,
     X_norm = np.asarray(X_norm, dtype=float)
     data_min = np.asarray(data_min, dtype=float)
     data_max = np.asarray(data_max, dtype=float)
-    return X_norm * (data_max, data_min) + data_min
+    return X_norm * (data_max - data_min) + data_min

@@ -3,8 +3,8 @@ import numpy as np
 
 # Euclidean distance
 def euclidean_distance(a: np.ndarray, b: np.ndarray) -> float:
-    a = np.ndarray(a, dtype=float)
-    b = np.ndarray(b, dtype=float)
+    a = np.array(a, dtype=float)
+    b = np.array(b, dtype=float)
     diff = a - b
     return float(np.sqrt(np.sum(diff * diff)))
 
