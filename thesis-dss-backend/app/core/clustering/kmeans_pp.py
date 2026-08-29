@@ -113,8 +113,10 @@ def kmeans_pp_fit(X: np.ndarray,
         for iteration in range(max_iter):
             labels, sq_distances = assign_clusters(X, centroids)
             new_centroids = compute_centroids(X, labels, k, rng=rng)
-            
-            shift = np.sqrt(np.sum(new_centroids - centroids) ** 2, axis=1)
+
+            diff = new_centroids - centroids
+            shift = np.sqrt(np.sum(diff ** 2, axis=1))
+
             centroids = new_centroids
             
             if np.max(shift) < tol:
