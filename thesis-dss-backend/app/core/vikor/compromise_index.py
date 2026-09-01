@@ -64,12 +64,8 @@ def compute_compromise_index(
     denom_s = S_max - S_min
     denom_r = R_max - R_min
 
-    # Hardcoded degenerate fallback per proposal spec
-    if np.isclose(denom_s, 0.0) or np.isclose(denom_r, 0.0):
-        return np.zeros_like(S)
-
-    s_term = (S - S_min) / denom_s
-    r_term = (R - R_min) / denom_r
+    s_term = np.zeros_like(S) if np.isclose(denom_s, 0.0) else (S - S_min) / denom_s
+    r_term = np.zeros_like(R) if np.isclose(denom_r, 0.0) else (R - R_min) / denom_r
 
     Q = v * s_term + (1.0 - v) * r_term
     return Q
@@ -102,3 +98,4 @@ def vikor_scores(
         "Q": Q,
         "ranking": ranking,
     }
+    
