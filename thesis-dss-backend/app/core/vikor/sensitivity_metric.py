@@ -37,9 +37,9 @@ def evaluate_stability(
     data = np.asarray(data, dtype=float)
     weights = np.asarray(weights, dtype=float)
     cluster_distances = np.asarray(cluster_distances, dtype=float)
-    
-    v_values = np.round(np.arange(0.0, 1.1, 0.1), 1)
-    beta_values = np.round(np.arange(0.0, 1.1, 0.1), 1)
+
+    v_values = np.round(np.linspace(0.0, 1.0, 11), 1)
+    beta_values = np.round(np.linspace(0.0, 1.0, 11), 1)
     
     # Baseline condition (v=0.5, beta=0.0)
     baseline_res = modified_vikor(data, weights, criteria_types, v=0.5, beta=0.0, cluster_distances=cluster_distances)
