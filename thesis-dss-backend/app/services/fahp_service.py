@@ -8,6 +8,43 @@ from app.core.fahp.defuzzification import defuzzify_and_rank
 
 class FAHPService:
     @staticmethod
+    def build_intensity_matrix_from_comparison(n_criteria: int, comparisons: list) -> list:
+        """
+                Build the full n x n Saaty intensity matrix that build_tfn_matrix()
+                expects, from the flat list of pairwise comparisons a FAHPRequest
+                actually carries (see app/schemas/fahp_schema.py).
+         
+                Parameters
+                ----------
+                n_criteria : int
+                    n. Matches FAHPRequest.n_criteria.
+                comparisons : list
+                    Each item must have .i, .j, .intensity attributes (a
+                    PairwiseComparison, or anything duck-typed the same way).
+                    FAHPRequest's own validators already guarantee, before this
+                    method is ever called, that: every i<j pair appears exactly
+                    once, no pair is duplicated, and no index is out of range --
+                    so this method does not re-check any of that.
+         
+                Returns
+                -------
+                list[list[int]], shape (n_criteria, n_criteria)
+                    Diagonal and lower-triangle cells are filled with a placeholder
+                    value of 1. This is NOT a claim that the reciprocal is 1 --
+                    build_tfn_matrix(..., fill_lower=True) never reads the
+                    diagonal or lower triangle it's handed; it derives the diagonal
+                    as (1,1,1) and the lower triangle as the reciprocal of the
+                    upper triangle itself (see tfn_conversion.py). The placeholder
+                    here exists purely so this is a well-formed n x n structure to
+                    pass into that method's existing signature.
+                """
+                
+        matrix = [[1 for _ in range(n_criteria)] for _ in range(n_criteria)]
+        for c in comparisons:
+            matrix[c.i][c.j] = c.intensity
+        return matrix
+        
+    @staticmethod
     def execute_pipeline(intensity_matrix: np.ndarray, criteria_labels: list = None) -> dict:
         """
         Orchestrates the End-to-End FAHP weighting process using the
