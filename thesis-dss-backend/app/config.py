@@ -1,0 +1,70 @@
+"""
+Application configuration, read from environment variables (see
+.env.example for the documented list).
+ 
+No pydantic-settings dependency here -- requirements.txt doesn't include
+it, and the config surface is small enough that plain os.getenv() reads
+are simpler than pulling in a new dependency just for this.
+ 
+Validation runs once, at import time (when `settings = Settings()` is
+constructed below), and raises RuntimeError immediately if the
+combination of ENVIRONMENT + CORS_ORIGINS looks unsafe. This means a
+misconfigured production deploy fails at process startup -- before it
+ever accepts a single request -- rather than quietly running with a
+wrong or unintentionally-open CORS policy that only gets noticed when
+the real frontend can't reach it (or worse, when something else
+unexpectedly can).
+"""
+
+import os
+from typing import List
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+_VALID_ENVIRONMENTS = {"development", "staging", "production"}
+_DEV_HOST_MARKERS = ("localhost", "127.0.0.1", "0.0.0.0")
+
+def _get_cors_origins() -> List[str]:
+    raw = os.getenv("CORS_ORIGINS", "http://localhost:3000")
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+class Settings:
+    def __init__(self):
+        self.APP_NAME = os.getenv("APP_NAME", "thesis-dss-backend")
+        self.APP_VERSION = os.getenv("APP_VERSION", "0.1.0")
+        self.ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
+        self.CORS_ORIGINS: List[str] = _get_cors_origins()
+        self.SESSION_TIMEOUT_MINUTES: int = int(os.getenv("SESSION_TIMEOUT_MINUTES", "30"))
+        
+        self._validate()
+    
+    def _validate(self) -> None:
+        if self.ENVIRONMENT not in _VALID_ENVIRONMENTS:
+            raise RuntimeError(
+				f"ENVIRONMENT='{self.ENVIRONMENT}' is not valid. Must be one of {_VALID_ENVIRONMENTS}. Check your .env file."
+			)
+        
+        if not self.CORS_ORIGINS:
+            raise RuntimeError(
+				"CORS_ORIGINS is empty. Every development (dev or staging or prod) needs at least one allowed frontend origin, or the frontend can never call this API. Set it in .env, e.g. CORS_ORIGINS=http://localhost:3000"
+			)
+        
+        if self.ENVIRONMENT == "production":
+            dev_looking = [
+				origin for origin in self.CORS_ORIGINS
+				if any(marker in origin for marker in _DEV_HOST_MARKERS)
+			]
+            if dev_looking:
+                raise RuntimeError(
+					f"ENVIRONMENT=production but CORS_ORIGINS still contains a development-looking origin: {dev_looking}. "
+                    f"This is refused on purpose -- shipping a dev CORS origin to production either silently blocks your real frontend (if that's all that's listed) or, if a real origin was ALSO left in, is just a leftover nobody meant to ship. Set CORS_ORIGINS to your actual production frontend origin(s) only, e.g CORS_ORIGINS=https://your-frontend-domain.com"
+				)
+            
+            if not any(origin.startswith("https://") for origin in self.CORS_ORIGINS):
+                raise RuntimeError(
+					f"ENVIRONMENT=production but none of CORS_ORIGINS {self.CORS_ORIGINS} use https://. A production frontend served over plain http is refused here -- if this is genuinely intentional (e.g. an internal tool behind a VPN with no TLS), remove this check, but that should be a deliberate choice, not a default nobody looked at."
+				)
+                
+settings = Settings()
