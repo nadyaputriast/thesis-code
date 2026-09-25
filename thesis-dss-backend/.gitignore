@@ -30,3 +30,8 @@ Thumbs.db
 temp_uploads/
 *.csv
 *.xlsx
+
+# Kaggle auth
+.kaggle/
+**/kaggle.json
+kaggle.json
