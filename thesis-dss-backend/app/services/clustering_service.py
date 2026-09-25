@@ -6,6 +6,8 @@ from app.core.clustering.normalization import z_score_normalize, z_score_inverse
 from app.core.clustering.elbow_method import run_elbow_search, detect_elbow_point
 from app.core.clustering.silhouette_score import silhouette_score
 
+CLUSTERING_RANDOM_STATE = 42
+
 class ClusteringService:
     @staticmethod
     def _evaluate_feature_set(X_raw: np.ndarray) -> dict:
@@ -15,14 +17,17 @@ class ClusteringService:
         if X_raw.shape[0] < 10:
             raise ValueError("Insufficient data to perform meaningful clustering.")
 
+        # Log-plus-one transform to normalize skewed financial data
+        X_log = np.log1p(X_raw)
+        
         # 1. IQR Capping to handle highly skewed variables (e.g., Monetary anomalies)
-        X_capped, lower_b, upper_b = cap_outlier_iqr_matrix(X_raw, k=1.5)
+        X_capped, lower_b, upper_b = cap_outlier_iqr_matrix(X_log, k=1.5)
         
         # 2. Z-Score Normalization
         X_norm, mean_vals, std_vals = z_score_normalize(X_capped)
         
         # 3. K-Means++ Search across the specified range (k=3 to 10)
-        elbow_results = run_elbow_search(X_norm, k_min=3, k_max=10, n_init=10)
+        elbow_results = run_elbow_search(X_norm, k_min=3, k_max=10, n_init=10, random_state=CLUSTERING_RANDOM_STATE)
         
         k_values = np.array([r["k"] for r in elbow_results])
         wcss_values = np.array([r["wcss"] for r in elbow_results])
@@ -36,14 +41,20 @@ class ClusteringService:
         
         # 6. Inverse transform the normalized centroids back to their raw business scales 
         # (Needed later for the VIKOR Euclidean distance matching)
-        centroids_raw = z_score_inverse_transform(optimal_model["centroids"], mean_vals, std_vals)
+        centroids_log = z_score_inverse_transform(optimal_model["centroids"], mean_vals, std_vals)
+        centroids_raw = np.expm1(centroids_log)
+        
+        data_min = np.min(X_raw, axis=0)
+        data_max = np.max(X_raw, axis=0)
         
         return {
             "optimal_k": optimal_k,
             "silhouette_score": sil_score,
             "wcss": optimal_model["wcss"],
             "centroids_raw": centroids_raw,
-            "labels": optimal_model["labels"]
+            "labels": optimal_model["labels"],
+            "data_min": data_min,
+            "data_max": data_max
         }
 
     @staticmethod
@@ -71,7 +82,7 @@ class ClusteringService:
         lrfm_metrics = ClusteringService._evaluate_feature_set(X_lrfm)
         
         # 4. Compare Silhouette Scores to determine the optimal feature representation
-        if rfm_metrics["silhouette_score"] >= lrfm_metrics["silhouette_score"]:
+        if rfm_metrics["silhouette_score"] > lrfm_metrics["silhouette_score"]:
             winning_model = "RFM"
             final_metrics = rfm_metrics
         else:
@@ -84,6 +95,8 @@ class ClusteringService:
             "winning_k": final_metrics["optimal_k"],
             "winning_silhouette_score": final_metrics["silhouette_score"],
             "centroids_raw": final_metrics["centroids_raw"],
+            "data_min": final_metrics["data_min"],
+            "data_max": final_metrics["data_max"],
             "rfm_details": rfm_metrics,
             "lrfm_details": lrfm_metrics
         }
