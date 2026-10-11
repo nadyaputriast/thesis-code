@@ -1,18 +1,11 @@
 """
 FastAPI application entry point.
- 
-Registers routers, configures CORS (frontend and backend are two
-separate origins/repos per project_folder_structure.md), and runs a
-periodic background sweep of expired sessions (app/db/session_store.py)
-so idle sessions don't sit in memory forever between requests.
- 
-IMPORTANT: only routers that actually exist and export a `router`
-object are registered below. routes_clustering.py, routes_vikor.py,
-routes_sensitivity.py, and routes_export.py are still empty stub files
-right now -- importing them here would crash the app at startup with
-an ImportError (no `router` attribute defined), not fail gracefully.
-Uncomment each import + include_router line as that route file gets
-implemented.
+
+Registers routers, configures CORS, initializes the SQLite analysis
+history DB, and runs a periodic background sweep of expired sessions.
+
+All routers are registered unconditionally now. routes_export remains
+commented until that module is fully integrated.
 """
 
 import asyncio
@@ -27,9 +20,12 @@ from app.db.session_store import session_store
 from app.api import routes_upload
 from app.api import routes_fahp
 from app.api import routes_clustering
-# from app.api import routes_vikor        # TODO: uncomment once implemented
-# from app.api import routes_sensitivity  # TODO: uncomment once implemented
-# from app.api import routes_export       # TODO: uncomment once implemented
+from app.api import routes_vikor
+from app.api import routes_sensitivity
+from app.api import routes_export
+from app.api import routes_analysis
+
+from app.db.analysis_db import init_db as init_analysis_db
  
 async def _periodic_session_cleanup(interval_seconds: int = 300):
     """
@@ -51,6 +47,7 @@ async def _periodic_session_cleanup(interval_seconds: int = 300):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    init_analysis_db()
     cleanup_task = asyncio.create_task(_periodic_session_cleanup())
     yield
     cleanup_task.cancel()
@@ -73,9 +70,10 @@ app.add_middleware(
 app.include_router(routes_upload.router)
 app.include_router(routes_fahp.router)
 app.include_router(routes_clustering.router)
-# app.include_router(routes_vikor.router)        # TODO
-# app.include_router(routes_sensitivity.router)  # TODO
-# app.include_router(routes_export.router)       # TODO
+app.include_router(routes_vikor.router)
+app.include_router(routes_sensitivity.router)
+app.include_router(routes_export.router)
+app.include_router(routes_analysis.router)
 
 @app.get("/health")
 async def health_check():
