@@ -259,3 +259,45 @@ def check_consistency(l_matrix, m_matrix, u_matrix, n):
         crisp_weights=weights,
         message=message,
     )
+    
+def check_consistency_from_crisp(crisp_matrix, n):
+    """
+    Saaty consistency check on a CRISP matrix, no TFN roundtrip.
+
+    Standard FAHP practice (Buckley 1985; Csutora & Buckley 2001):
+    check CR on the crisp input, then fuzzify.
+
+    The TFN-based check_consistency() runs CoA defuzzification first,
+    which does not preserve crisp values (CoA(intensity 3) = 1.5, not 3)
+    nor reciprocity. That makes it a test of the TFN scale, not of the
+    expert's judgments.
+    """
+    crisp = np.array(crisp_matrix, dtype=float)
+
+    for i in range(n):
+        crisp[i, i] = 1.0
+
+    lambda_max, CI, RI, CR, weights = compute_cr(crisp, n)
+    is_consistent = CR <= CR_THRESHOLD
+
+    if n <= 2:
+        message = f"n={n}: consistency trivially satisfied (RI=0, CR=0)."
+    elif is_consistent:
+        message = (
+            f"CR={CR:.4f} <= {CR_THRESHOLD} — CONSISTENT (crisp check). "
+            f"Proceed to SLSQP weight extraction."
+        )
+    else:
+        message = (
+            f"CR={CR:.4f} > {CR_THRESHOLD} — INCONSISTENT (crisp check). "
+            f"Revise the pairwise comparisons. "
+            f"(lambda_max={lambda_max:.4f}, CI={CI:.4f}, RI={RI:.4f})"
+        )
+
+    return ConsistencyResult(
+        is_consistent=is_consistent,
+        CR=CR, CI=CI, RI=RI,
+        lambda_max=lambda_max, n=n,
+        crisp_weights=weights,
+        message=message,
+    )

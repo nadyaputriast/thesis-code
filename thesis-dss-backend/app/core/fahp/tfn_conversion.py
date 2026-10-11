@@ -3,6 +3,7 @@ Implements:
     linguistic_to_tfn(intensity)           -> (l, m, u)
     reciprocal_tfn(l, m, u)               -> (l', m', u')
     build_tfn_matrix(intensity, n, fill_lower=True) -> l, m, u arrays
+    build_tfn_matrix_from_crisp(crisp_matrix, n) -> l, m, u arrays
     verify_reciprocal_property(l, m, u, n) -> (bool, violations)
 
 Scale from proposal Table 6.1:
@@ -12,6 +13,7 @@ Scale from proposal Table 6.1:
     Reciprocal: (1/u, 1/m, 1/l)
 """
 import numpy as np
+import warnings
 
 _TFN_SCALE = {
     1: (1.0,  1.0,  1.0),
@@ -58,6 +60,53 @@ def build_tfn_matrix(intensity_matrix, n, fill_lower=True):
                     l[i,j], m[i,j], u[i,j] = li, mi, ui
     return l, m, u
 
+def build_tfn_matrix_from_crisp(crisp_matrix, n):
+    crisp_matrix = np.array(crisp_matrix, dtype=float)
+    if np.any(crisp_matrix <= 0):
+        zeros = np.argwhere(crisp_matrix <= 0)
+        raise ValueError(
+            f"Saaty comparison matrix must have all strictly positive entries "
+            f"(scale 1-9). Found non-positive value(s) at positions "
+            f"(row, col) = {zeros.tolist()[:5]}. Check the input matrix."
+        )
+    
+    # Validate diagonal = 1
+    if not np.allclose(np.diag(crisp_matrix), 1.0):
+        raise ValueError(
+            "Diagonal of a pairwise comparison matrix must be 1.0. "
+            f"Got diagonal = {np.diag(crisp_matrix).tolist()}."
+        )
+    
+    # Validate approximate reciprocity (a_ij * a_ji ≈ 1)
+    # Warn only, don't raise -- some manually-entered matrices have slight drift
+    reciprocity_error = np.abs(crisp_matrix * crisp_matrix.T - 1.0)
+    max_err = np.max(reciprocity_error)
+    if max_err > 0.01:
+        warnings.warn(
+            f"Pairwise comparison matrix is not reciprocal "
+            f"(max |a_ij * a_ji - 1| = {max_err:.4f}). Solver will still run, "
+            f"but consistency check may fail."
+        )
+        
+    l = np.ones((n, n), dtype=float)
+    m = np.ones((n, n), dtype=float)
+    u = np.ones((n, n), dtype=float)
+    
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                continue
+            val = float(crisp_matrix[i,j])
+            if val >= 1.0:
+                k = int(round(val))
+                li, mi, ui = linguistic_to_tfn(k)
+            else:
+                k = int(round(1.0 / val))
+                li, mi, ui = reciprocal_tfn(*linguistic_to_tfn(k))
+            l[i,j], m[i,j], u[i,j] = li, mi, ui
+        
+    return l, m, u
+    
 def verify_reciprocal_property(l, m, u, n, tol=1e-6):
     violations = []
     for i in range(n):
