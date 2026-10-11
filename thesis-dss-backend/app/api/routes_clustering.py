@@ -30,7 +30,7 @@ def _feature_detail_to_json(detail: dict) -> dict:
 
 
 @router.post("/compare", response_model=ClusteringResponse)
-async def compare_clustering(
+def compare_clustering(
     session_id: str = Query(..., description="Session ID returned by /api/upload.")
 ):
     """
@@ -97,7 +97,7 @@ async def compare_clustering(
 
 
 @router.get("/result", response_model=ClusteringResponse)
-async def get_clustering_result(
+def get_clustering_result(
     session_id: str = Query(..., description="Session ID returned by /api/upload.")
 ):
     """Retrieve the cached clustering result without re-running the pipeline."""

@@ -94,9 +94,9 @@ def extract_rfm(records: List[Dict[str, Any]],
                 date_field: str,
                 amount_field: str,
                 reference_date: Optional[Any] = None,
-				date_parser: Optional[Callable[[Any], datetime]] = None,
+                date_parser: Optional[Callable[[Any], datetime]] = None,
                 raise_on_negative_recency: bool = True,
-    			) -> Tuple[np.ndarray, List[Any]]:
+                ) -> Tuple[np.ndarray, List[Any]]:
     parser = date_parser or _default_date_parser
     agg = _aggregate_per_customer(records, customer_id_field, date_field, amount_field, parser)
     

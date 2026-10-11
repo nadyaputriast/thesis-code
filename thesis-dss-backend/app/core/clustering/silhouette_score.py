@@ -1,11 +1,38 @@
 from typing import Optional
 import numpy as np
 
-def _pairwise_distances(A: np.ndarray, B: np.ndarray) -> np.ndarray:
-    diff = A[:, np.newaxis, :] - B[np.newaxis, :, :]
-    sq_dist = np.sum(diff * diff, axis=2)
-    
-    return np.sqrt(np.maximum(sq_dist, 0.0))
+_MAX_BLOCK_ELEMENTS = 4_000_000
+
+def _row_dist_sums(A: np.ndarray, B: np.ndarray, max_elems: int = _MAX_BLOCK_ELEMENTS) -> np.ndarray:
+    A = np.asarray(A, dtype=float)
+    B = np.asarray(B, dtype=float)
+
+    if A.ndim != 2 or B.ndim != 2:
+        raise ValueError(
+            f"A and B must be 2D; got shapes {A.shape} and {B.shape}."
+        )
+    if A.shape[1] != B.shape[1]:
+        raise ValueError(
+            f"A and B must have same feature count; got {A.shape[1]} "
+            f"and {B.shape[1]}."
+        )
+
+    n_a = A.shape[0]
+    n_b = B.shape[0]
+    d = A.shape[1]
+
+    # Fixed-memory block size: guarantee block * n_b * d <= max_elems.
+    block = max(1, max_elems // max(1, n_b * d))
+
+    sums = np.empty(n_a, dtype=float)
+    for start in range(0, n_a, block):
+        end = min(start + block, n_a)
+        # (block, 1, d) - (1, n_b, d) -> (block, n_b, d), then reduce
+        diff = A[start:end, np.newaxis, :] - B[np.newaxis, :, :]
+        sq = diff * diff
+        sums[start:end] = np.sqrt(sq.sum(axis=2)).sum(axis=1)
+
+    return sums
 
 def silhouette_samples(X: np.ndarray, labels: np.ndarray) -> np.ndarray:
     X = np.asarray(X, dtype=float)
@@ -35,8 +62,8 @@ def silhouette_samples(X: np.ndarray, labels: np.ndarray) -> np.ndarray:
         if n_c == 1:
             a_i = np.zeros(1, dtype=float)
         else:
-            dist_within = _pairwise_distances(points_c, points_c)
-            a_i = (np.sum(dist_within, axis=1)) / (n_c - 1)
+            row_sums = _row_dist_sums(points_c, points_c)
+            a_i = row_sums / (n_c - 1)
         
         # b(i): mean distance to every other cluster, take the min
         b_i = np.full(n_c, np.inf, dtype=float)
@@ -44,8 +71,8 @@ def silhouette_samples(X: np.ndarray, labels: np.ndarray) -> np.ndarray:
             if other_c == c:
                 continue
             points_other = cluster_points[other_c]
-            dist_between = _pairwise_distances(points_c, points_other)
-            mean_dist_to_other = np.mean(dist_between, axis=1)
+            row_sums = _row_dist_sums(points_c, points_other)
+            mean_dist_to_other = row_sums / len(points_other)
             b_i = np.minimum(b_i, mean_dist_to_other)
         
         denom = np.maximum(a_i, b_i)

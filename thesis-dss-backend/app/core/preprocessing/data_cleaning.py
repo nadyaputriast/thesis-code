@@ -1,6 +1,30 @@
 from typing import List, Dict, Any, Tuple, Optional
 import numpy as np
 
+def _compute_skewness(values: np.ndarray) -> float:
+    """
+    Compute Pearson's moment coefficient of skewness:
+        g1 = mean((x - mean)^3) / std^3
+    Interpretation (Bulmer 1979, Hair et al. 2019):
+        |g1| < 0.5 : approximately symmetric
+        0.5 <= |g1| < 1.0 : moderately skewed
+        |g1| >= 1.0 : highly skewed
+    """
+    values = np.asarray(values, dtype=float)
+    n = values.size
+    if n < 2:
+        return 0.0
+
+    mean = values.mean()
+    deviations = values - mean
+    variance = np.mean(deviations ** 2)
+    std = np.sqrt(variance)
+
+    if std < 1e-12:
+        return 0.0
+
+    return float(np.mean(deviations ** 3) / (std ** 3))
+
 # Duplicated removal
 def remove_duplicates(records: List[Dict[str, Any]],
                       key_fields: List[str]) -> Tuple[List[Dict[str, Any]], int]:
@@ -84,3 +108,87 @@ def cap_outlier_iqr_matrix(X: np.ndarray,
         upper_bounds[j] = upper
     
     return X_capped, lower_bounds, upper_bounds
+
+def log_transform_matrix(X: np.ndarray,
+                         columns: List[int]) -> np.ndarray:
+    X = np.asarray(X, dtype=float)
+    X_out = X.copy()
+    for j in columns:
+        X_out[:, j] = np.log1p(X_out[:, j])
+    return X_out
+
+def log_inverse_transform_matrix(X, columns):
+    X = np.asarray(X, dtype=float)
+    X_out = X.copy()
+    for j in columns:
+        X_out[:, j] = np.expm1(X_out[:, j])
+    return X_out
+
+def conditional_log_transform_matrix(
+    X: np.ndarray,
+    columns: List[int],
+    skew_threshold: float = 1.0,
+    verbose: bool = True
+) -> Tuple[np.ndarray, Dict[int, bool]]:
+    """
+    Apply log1p ONLY to columns whose absolute skewness exceeds the
+    threshold. Columns that are already approximately symmetric are
+    left untouched.
+
+    Rationale
+    ---------
+    Log transformation is beneficial for heavy-tailed distributions
+    (|skew| > 1.0). For distributions that are already close to
+    symmetric (|skew| < 0.5), applying log transform tends to:
+      (a) overcorrect, flipping the skew to the opposite sign, and
+      (b) compress variance in the upper tail, reducing the ability
+          of distance-based clustering (e.g. K-Means++) to separate
+          high-value customers.
+
+    Threshold reference
+    -------------------
+    Bulmer (1979) classifies |skew| < 0.5 as "fairly symmetric",
+    0.5 <= |skew| < 1.0 as "moderately skewed", and |skew| >= 1.0
+    as "highly skewed". Hair et al. (2019) use |skew| > 1.0 as the
+    threshold beyond which deviation from normality is significant.
+
+    Parameters
+    ----------
+    X : np.ndarray of shape (n_samples, n_features)
+    columns : list of int
+        Indices of columns to test for log transformation.
+    skew_threshold : float, default 1.0
+        Absolute skewness above which a column is log-transformed.
+    verbose : bool, default True
+        If True, print per-column decision to stdout.
+
+    Returns
+    -------
+    X_out : np.ndarray
+        Transformed matrix.
+    applied : dict[int, bool]
+        Mapping {column_index: whether_log_was_applied}.
+    """
+    X = np.asarray(X, dtype=float)
+    X_out = X.copy()
+    applied: Dict[int, bool] = {}
+
+    for j in columns:
+        sk = _compute_skewness(X_out[:, j])
+        if abs(sk) > skew_threshold:
+            X_out[:, j] = np.log1p(X_out[:, j])
+            applied[j] = True
+            if verbose:
+                print(
+                    f"[conditional_log] Column {j}: skew={sk:.3f} "
+                    f"-> LOG APPLIED"
+                )
+        else:
+            applied[j] = False
+            if verbose:
+                print(
+                    f"[conditional_log] Column {j}: skew={sk:.3f} "
+                    f"-> SKIPPED (already symmetric)"
+                )
+
+    return X_out, applied
