@@ -49,6 +49,24 @@ def kmeans_pp_init(X: np.ndarray, k: int, rng: Optional[np.random.Generator] = N
     
     return centroids
 
+def random_init(X: np.ndarray, k: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+    """
+    Uniformly sample k distinct data points as initial centroids.
+    This is the "vanilla" K-Means initialization used as the baseline
+    for the K-Means++ ablation study (see kmeans_pp_init for the
+    distance-weighted variant).
+    """
+    X = np.asarray(X, dtype=float)
+    n_samples = X.shape[0]
+    if k < 1:
+        raise ValueError(f"k must be >= 1, got {k}")
+    if k > n_samples:
+        raise ValueError(f"k={k} exceeds n_samples={n_samples}")
+
+    rng = rng or np.random.default_rng()
+    indices = rng.choice(n_samples, size=k, replace=False)
+    return X[indices].copy()
+
 # Lloyd's algoritm (assignment + centroid update), driven by the K-Means++ init above
 def assign_clusters(X: np.ndarray, centroids: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     sq_dist_matrix = pairwise_sq_distances(X, centroids)
@@ -95,7 +113,9 @@ def kmeans_pp_fit(X: np.ndarray,
                   max_iter: int = 300,
                   tol: float = 1e-4,
                   n_init: int = 10,
-                  random_state: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray, float, int]:
+                  random_state: Optional[int] = None,
+                  init_method: str = "kmeans++"
+                  ) -> Tuple[np.ndarray, np.ndarray, float, int]:
     X = np.asarray(X, dtype=float)
     seed_seq = np.random.SeedSequence(random_state)
     child_seeds = seed_seq.spawn(n_init)
@@ -107,8 +127,13 @@ def kmeans_pp_fit(X: np.ndarray,
     
     for restart in range(n_init):
         rng = np.random.default_rng(child_seeds[restart])
-        centroids = kmeans_pp_init(X, k, rng=rng)
-        
+        if init_method == "kmeans++":
+            centroids = kmeans_pp_init(X, k, rng=rng)
+        elif init_method == "random":
+            centroids = random_init(X, k, rng=rng)
+        else:
+            raise ValueError(f"init_method must be 'kmeans++' or 'random', got {init_method!r}.")
+
         n_iter_used = max_iter
         for iteration in range(max_iter):
             labels, sq_distances = assign_clusters(X, centroids)

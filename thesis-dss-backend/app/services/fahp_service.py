@@ -1,10 +1,11 @@
 import numpy as np
 
-from app.core.fahp.tfn_conversion import build_tfn_matrix
-from app.core.fahp.consistency_check import check_consistency
+from app.core.fahp.tfn_conversion import build_tfn_matrix, build_tfn_matrix_from_crisp
+from app.core.fahp.consistency_check import check_consistency, check_consistency_from_crisp
 from app.core.fahp.slsqp.solver import solve_slsqp
 from app.core.fahp.defuzzification import defuzzify_and_rank
-
+from app.core.fahp.hierarchical_weights import global_weights_to_vector
+from app.db import metadata_repo
 
 class FAHPService:
     @staticmethod
@@ -45,7 +46,7 @@ class FAHPService:
         return matrix
         
     @staticmethod
-    def execute_pipeline(intensity_matrix: np.ndarray, criteria_labels: list = None) -> dict:
+    def execute_pipeline(intensity_matrix: np.ndarray, criteria_labels: list = None, matrix_format: str = "comparisons") -> dict:
         """
         Orchestrates the End-to-End FAHP weighting process using the
         from-scratch SLSQP solver (app/core/fahp/slsqp/solver.py) --
@@ -54,12 +55,30 @@ class FAHPService:
         """
         n = len(intensity_matrix)
 
-        # 1. Convert Saaty 1-9 scale to Triangular Fuzzy Numbers (TFN)
-        l_mat, m_mat, u_mat = build_tfn_matrix(intensity_matrix, n, fill_lower=True)
-
+        if matrix_format == "comparisons":
+            l_mat, m_mat, u_mat = build_tfn_matrix(intensity_matrix, n, fill_lower=True)
+        elif matrix_format == "crisp":
+            l_mat, m_mat, u_mat = build_tfn_matrix_from_crisp(intensity_matrix, n)
+        else:
+            raise ValueError(
+                f"matrix_format must be 'comparisons' or 'crisp', got {matrix_format!r}."
+            )
+        
         # 2. Check Consistency (Saaty CR, column-mean approximation --
         #    see consistency_check.py's compute_cr() for the exact method)
-        consistency = check_consistency(l_mat, m_mat, u_mat, n)
+        if matrix_format == "crisp":
+            crisp_for_check = np.array(intensity_matrix, dtype=float)
+        else:
+            # comparisons format: only upper triangle is filled.
+            # Mirror reciprocals to build a full crisp matrix.
+            crisp_for_check = np.ones((n, n), dtype=float)
+            for i in range(n):
+                for j in range(i + 1, n):
+                    v = float(intensity_matrix[i][j])
+                    crisp_for_check[i, j] = v
+                    crisp_for_check[j, i] = 1.0 / v
+
+        consistency = check_consistency_from_crisp(crisp_for_check, n)
 
         if not consistency.is_consistent:
             raise ValueError(
@@ -81,8 +100,7 @@ class FAHPService:
 
         if not solver_result.converged:
             raise RuntimeError(
-                f"SLSQP solver did not converge within max_iter. "
-                f"{solver_result.message}"
+                f"SLSQP solver did not converge within max_iter. {solver_result.message}"
             )
 
         # 4. Defuzzify (CoA) and normalize the final crisp weights
@@ -98,4 +116,86 @@ class FAHPService:
             "n_iterations": solver_result.n_iterations,
             "J_final": solver_result.J_final,
             "weights": final_ranking,
+        }
+    
+    @staticmethod
+    def _weights_by_label(execute_pipeline_result: dict) -> dict:
+        """
+        Convert execute_pipeline()'s ranked `weights` list into a plain {label: normalized_weight} dict.
+        """
+        return {w["label"]: w["normalized"] for w in execute_pipeline_result["weights"]}
+    
+    @staticmethod
+    def build_intensity_matrix_from_comparison_dicts(n_criteria: int, comparisons: list) -> list:
+        matrix = [[1 for _ in range(n_criteria)] for _ in range(n_criteria)]
+        for c in comparisons:
+            matrix[c["i"]][c["j"]] = c["intensity"]
+        return matrix
+    
+    @staticmethod
+    def solve_hierarchy(node: dict = None, current_global_weight: float = 1.0) -> dict:
+        if node is None:
+            node = metadata_repo.FAHP_HIERARCHY_ROOT
+
+        children = node.get("children", [])
+        
+        # 1. Base case: leaf node
+        if not children:
+            return {node["label"]: current_global_weight}
+        
+        child_labels = [child["label"] for child in children]
+        n = len(children)
+        
+        if node.get("matrix") is not None:
+            pipeline_result = FAHPService.execute_pipeline(
+                intensity_matrix=node["matrix"],
+                criteria_labels=child_labels,
+                matrix_format="crisp",
+            )
+        elif node.get("comparisons") is not None:
+            intensity_matrix = FAHPService.build_intensity_matrix_from_comparison_dicts(
+                n, node["comparisons"]
+            )
+            pipeline_result = FAHPService.execute_pipeline(
+                intensity_matrix=intensity_matrix,
+                criteria_labels=child_labels,
+                matrix_format="comparisons",
+            )
+        else:
+            raise ValueError(
+                f"Node '{node.get('label')}' has {n} children but neither 'matrix' nor 'comparisons' -- nothing to solve this level with."
+            )
+        
+        local_weights = FAHPService._weights_by_label(pipeline_result)
+        leaf_global_weights = {}
+        
+        for child in children:
+            child_labels = child["label"]
+            child_local_weight = local_weights[child_labels]
+            child_global_weight = current_global_weight * child_local_weight
+            
+            child_leaves = FAHPService.solve_hierarchy(child, child_global_weight)
+            leaf_global_weights.update(child_leaves)
+        
+        return leaf_global_weights
+
+    @staticmethod
+    def run_full_pipeline(node: dict = None) -> dict:
+        flat_global_weights = FAHPService.solve_hierarchy(node)
+
+        default_labels = list(metadata_repo.VIKOR_CRITERIA_LABELS)
+        if node is None or set(flat_global_weights.keys()) == set(default_labels):
+            label_order = default_labels
+        else:
+            label_order = list(flat_global_weights.keys())
+
+        ordered_weight_vector = global_weights_to_vector(
+            global_weights=flat_global_weights,
+            label_order=label_order,
+        )
+
+        return {
+            "weights_dict": flat_global_weights,
+            "vikor_weight_vector": ordered_weight_vector.tolist(),
+            "criteria_labels": label_order,
         }

@@ -15,7 +15,8 @@ class VikorService:
         centroids_raw: np.ndarray,
         target_vectors: np.ndarray,
         data_min: np.ndarray,
-        data_max: np.ndarray
+        data_max: np.ndarray,
+        alternative_labels: list = None,
     ) -> dict:
         """
         Orchestrates the Modified VIKOR pipeline per cluster and runs the
@@ -64,7 +65,17 @@ class VikorService:
                 "cluster_index": int(c_idx),
                 "centroid_norm": current_centroid.tolist(),
                 "strategy_distances": cluster_distances.tolist(),
-                "recommended_ranking": base_result["ranking"],
+                "recommended_ranking": [
+                    {
+                        **item,
+                        "alternative_label": (
+                            alternative_labels[item["alternative_index"]]
+                            if alternative_labels and item["alternative_index"] < len(alternative_labels)
+                            else None
+                        ),
+                    }
+                    for item in base_result["ranking"]
+                ],
                 "valid_compromise_solutions": base_result["compromise_solutions"],
                 "sensitivity_analysis": {
                     "trs_full_percent": stability_report["trs_full_percent"],

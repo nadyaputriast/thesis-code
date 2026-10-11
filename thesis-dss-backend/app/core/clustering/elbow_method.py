@@ -8,10 +8,12 @@ def compute_wcss(sq_distances: np.ndarray) -> float:
     return float(np.sum(np.asarray(sq_distances, dtype=float)))
 
 # Kmax bound
-def compute_kmax(n_samples: int, hard_cap: int = 10) -> int:
+def compute_kmax(n_samples: int, hard_cap: Optional[int] = 10) -> int:
     if n_samples < 1:
         raise ValueError(f"n_samples must be >= 1, got {n_samples}")
     raw_kmax = int(np.floor(np.sqrt(n_samples))) + 1
+    if hard_cap is None:
+        return raw_kmax
     return min(raw_kmax, hard_cap)
 
 # Elbow sweep (run K-means++ across a range of k)
@@ -21,7 +23,8 @@ def run_elbow_search(X: np.ndarray,
                      max_iter: int = 300,
                      tol: float = 1e-4,
                      n_init: int = 10,
-                     random_state: Optional[int] = None
+                     random_state: Optional[int] = None,
+                     init_method: str = "kmeans++"
                      ) -> List[Dict[str, Any]]:
     if k_min < 1 or k_max < k_min:
         raise ValueError(f"Invalid range: k_min={k_min}, k_max={k_max}")
@@ -29,13 +32,14 @@ def run_elbow_search(X: np.ndarray,
     results = []
     for k in range(k_min, k_max + 1):
         centroids, labels, wcss, n_iter = kmeans_pp_fit(
-			X,
-   			k=k,
-      		max_iter=max_iter,
-        	tol=tol,
-         	n_init=n_init,
-			random_state=random_state
-		)
+            X,
+            k=k,
+            max_iter=max_iter,
+            tol=tol,
+            n_init=n_init,
+            random_state=random_state,
+            init_method=init_method
+        )
         results.append({
 			"k": k,
    			"centroids": centroids,
@@ -52,8 +56,9 @@ def detect_elbow_point(k_values: np.ndarray, wcss_values: np.ndarray) -> int:
     
     if len(k_values) < 3:
         raise ValueError(
-			"detect_elbow_point needs at least 3 (k, WCSS) points (one interior point to test againts the chord)"
-		)
+            "detect_elbow_point needs at least 3 (k, WCSS) points "
+            "(one interior point to test against the chord)"
+        )
         
     # step 1: normalize both axes to [0, 1]
     k_span = k_values.max() - k_values.min()

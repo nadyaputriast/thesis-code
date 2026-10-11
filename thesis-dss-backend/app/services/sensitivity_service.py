@@ -89,13 +89,15 @@ class SensitivityService:
         v_values = sorted({s["v"] for s in scenarios})
         beta_values = sorted({s["beta"] for s in scenarios})
 
-        grid = {v: {} for v in v_values}
+        cells = []
         for s in scenarios:
-            grid[s["v"]][s["beta"]] = {
+            cells.append({
+                "v": s["v"],
+                "beta": s["beta"],
                 "top_rank_alternative": s["ranking"][0],
                 "spearman_rho": s["spearman_rho"],
                 "top_stable": s["top_stable"],
-            }
+            })
 
         return {
             "trs_full_percent": stability_report["trs_full_percent"],
@@ -104,5 +106,5 @@ class SensitivityService:
             "baseline_beta": stability_report["baseline_beta"],
             "v_values": v_values,
             "beta_values": beta_values,
-            "grid": grid,
+            "cells": cells,
         }
