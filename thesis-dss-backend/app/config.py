@@ -37,10 +37,26 @@ class Settings:
         self.ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
         self.CORS_ORIGINS: List[str] = _get_cors_origins()
         self.SESSION_TIMEOUT_MINUTES: int = int(os.getenv("SESSION_TIMEOUT_MINUTES", "30"))
-        
+        self.JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "")
+        self.JWT_EXPIRE_HOURS: int = int(os.getenv("JWT_EXPIRE_HOURS", "24"))
+
         self._validate()
     
     def _validate(self) -> None:
+        if not self.JWT_SECRET_KEY:
+            raise RuntimeError(
+                "JWT_SECRET_KEY is not set. Generate one with: "
+                "python -c \"import secrets; print(secrets.token_urlsafe(48))\" "
+                "and put it in .env."
+            )
+        if self.ENVIRONMENT == "production" and (
+            len(self.JWT_SECRET_KEY) < 32 or "change-me" in self.JWT_SECRET_KEY
+        ):
+            raise RuntimeError(
+                "JWT_SECRET_KEY must be a random string of >= 32 chars in production "
+                "(and must not contain the 'change-me' placeholder)."
+            )
+
         if self.ENVIRONMENT not in _VALID_ENVIRONMENTS:
             raise RuntimeError(
 				f"ENVIRONMENT='{self.ENVIRONMENT}' is not valid. Must be one of {_VALID_ENVIRONMENTS}. Check your .env file."

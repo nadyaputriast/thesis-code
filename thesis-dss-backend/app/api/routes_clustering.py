@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.schemas.clustering_schema import ClusteringResponse
 from app.services.clustering_service import ClusteringService
 from app.db.session_store import session_store
+from app.dependencies.auth import get_current_user
 
 router = APIRouter(
     prefix="/api/clustering",
@@ -31,7 +32,8 @@ def _feature_detail_to_json(detail: dict) -> dict:
 
 @router.post("/compare", response_model=ClusteringResponse)
 def compare_clustering(
-    session_id: str = Query(..., description="Session ID returned by /api/upload.")
+    session_id: str = Query(..., description="Session ID returned by /api/upload."),
+    user = Depends(get_current_user),
 ):
     """
     Runs the RFM vs LRFM K-Means++ comparison on the raw records stored
@@ -42,6 +44,12 @@ def compare_clustering(
     having to re-send the full centroid matrix on every later call.
     """
     if not session_store.session_exists(session_id):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
+        )
+
+    if not session_store.verify_ownership(session_id, user["company_id"]):
         raise HTTPException(
             status_code=404,
             detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
@@ -98,7 +106,8 @@ def compare_clustering(
 
 @router.get("/result", response_model=ClusteringResponse)
 def get_clustering_result(
-    session_id: str = Query(..., description="Session ID returned by /api/upload.")
+    session_id: str = Query(..., description="Session ID returned by /api/upload."),
+    user = Depends(get_current_user)
 ):
     """Retrieve the cached clustering result without re-running the pipeline."""
     if not session_store.session_exists(session_id):
@@ -107,6 +116,12 @@ def get_clustering_result(
             detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
         )
 
+    if not session_store.verify_ownership(session_id, user["company_id"]):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
+        )
+            
     cached = session_store.get(session_id, "clustering_result")
     if cached is None:
         raise HTTPException(

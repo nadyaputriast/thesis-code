@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from app.schemas.sensitivity_schema import SensitivityResponse
 from app.services.sensitivity_service import SensitivityService
 from app.db.session_store import session_store
+from app.dependencies.auth import get_current_user
 
 router = APIRouter(
     prefix="/api/sensitivity",
@@ -11,14 +12,16 @@ router = APIRouter(
 @router.get("/report", response_model=SensitivityResponse)
 def get_sensitivity_report(
     session_id: str = Query(..., description="Session ID returned by /api/upload."),
-    cluster_index: int = Query(..., description="The cluster index to fetch the sensitivity heatmap for (e.g., 0).")
+    cluster_index: int = Query(..., description="The cluster index to fetch the sensitivity heatmap for (e.g., 0)."),
+    user = Depends(get_current_user)
 ):
     """
     Retrieves the 121-scenario sensitivity sweep (v and beta) for a specific cluster.
     Assumes POST /api/vikor/calculate has already been run for this session,
     which caches the heavy calculations automatically.
     """
-    if not session_store.session_exists(session_id):
+    if not session_store.session_exists(session_id) or \
+            not session_store.verify_ownership(session_id, user["company_id"]):
         raise HTTPException(
             status_code=404,
             detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
@@ -34,7 +37,7 @@ def get_sensitivity_report(
                        f"this session (winning_k={winning_k}, valid range "
                        f"[0, {winning_k - 1}])."
             )
-            
+
     try:
         # The SensitivityService handles cache retrieval internally
         result = SensitivityService.get_sensitivity_report(
@@ -42,7 +45,7 @@ def get_sensitivity_report(
             cluster_index=cluster_index
         )
         return result
-        
+
     except ValueError as e:
         # Triggers if the cache is missing (e.g., /api/vikor/calculate wasn't run yet)
         raise HTTPException(status_code=400, detail=str(e))

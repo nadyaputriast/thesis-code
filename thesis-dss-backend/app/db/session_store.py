@@ -46,25 +46,38 @@ class SessionStore:
         self._sessions: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
 
-    def create_session(self) -> str:
+    def create_session(self, company_id: int) -> str:
         """
-        Start a new session. Called once per pipeline run (typically from
-        routes_upload.py when a person uploads their transaction file).
-
-        Returns
-        -------
-        str
-            A new session_id. The caller (routes layer) is responsible
-            for returning this to the frontend, which must send it back
-            on every subsequent request.
+        Start a new session bound to `company_id` (required: an ownerless
+        session would be unreachable by everyone). Only users of that
+        company can access it -- see verify_ownership().
         """
         session_id = str(uuid.uuid4())
         with self._lock:
             self._sessions[session_id] = {
                 "data": {},
+                "company_id": company_id,
                 "expires_at": time.time() + self._timeout,
             }
         return session_id
+
+
+    def get_company_id(self, session_id: str) -> Optional[int]:
+        """Return the company_id this session is bound to, or None if
+        the session doesn't exist / has expired."""
+        with self._lock:
+            self._purge_if_expired(session_id)
+            session = self._sessions.get(session_id)
+            if session is None:
+                return None
+            self._touch(session_id)
+            return session.get("company_id")
+
+    def verify_ownership(self, session_id: str, company_id: int) -> bool:
+        """True if the session exists, is not expired, and belongs to
+        the given company_id."""
+        owner = self.get_company_id(session_id)
+        return owner is not None and owner == company_id
 
     def session_exists(self, session_id: str) -> bool:
         """True if the session exists and has not expired."""

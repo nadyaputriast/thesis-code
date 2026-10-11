@@ -1,10 +1,11 @@
-from fastapi import APIRouter, HTTPException, Query, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, Body
 import numpy as np
 
 from app.schemas.vikor_schema import VikorDynamicRequest
 from app.services.vikor_service import VikorService
 from app.db.session_store import session_store
 from app.db import metadata_repo
+from app.dependencies.auth import get_current_user
 
 router = APIRouter(
     prefix="/api/vikor",
@@ -15,11 +16,18 @@ router = APIRouter(
 def calculate_vikor_ranking(
 	session_id: str = Query(..., description="Session ID returned by /api/upload."),
 	payload: VikorDynamicRequest = Body(default=None, description="Optional custom VIKOR parameters."),
+    user = Depends(get_current_user)
 ):
     # 1. Verify session and retrieve upstream pipeline results
     if not session_store.session_exists(session_id):
         raise HTTPException(status_code=404, detail="Session not found or expired. Call /api/upload first.")
     
+    if not session_store.verify_ownership(session_id, user["company_id"]):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
+        )
+            
     clustering_result = session_store.get(session_id, "clustering_result")
     fahp_result = session_store.get(session_id, "fahp_hierarchical_result")
     

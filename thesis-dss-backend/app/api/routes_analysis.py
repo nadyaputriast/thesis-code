@@ -1,8 +1,9 @@
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
 
 from app.db import analysis_db
 from app.db.session_store import session_store
+from app.dependencies.auth import get_current_user
 
 
 router = APIRouter(
@@ -13,11 +14,21 @@ router = APIRouter(
 
 @router.post("/save")
 def save_current_analysis(
-    session_id: str = Query(..., description="Session ID of the completed pipeline run."),
-    company_name: str = Query(..., description="Company name (case-insensitive). Created if new."),
-    notes: Optional[str] = Query(None, description="Optional free-text note."),
+    session_id: str = Query(
+        ..., description="Session ID of the completed pipeline run."
+    ),
+    notes: Optional[str] = Query(
+        None, description="Optional free-text note."
+    ),
+    user=Depends(get_current_user),
 ):
     if not session_store.session_exists(session_id):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Session '{session_id}' not found or expired."
+        )
+
+    if not session_store.verify_ownership(session_id, user["company_id"]):
         raise HTTPException(
             status_code=404,
             detail=f"Session '{session_id}' not found or expired."
@@ -43,7 +54,7 @@ def save_current_analysis(
 
     try:
         run_id = analysis_db.save_run(
-            company_name=company_name,
+            company_id=user["company_id"],
             session_data={
                 "clustering_result": clustering,
                 "fahp_hierarchical_result": fahp,
@@ -62,7 +73,7 @@ def save_current_analysis(
     return {
         "status": "success",
         "run_id": run_id,
-        "company_name": company_name,
+        "company_name": user["company_name"],
         "message": (
             f"Analysis saved as run_id='{run_id}'. "
             f"Retrieve with GET /api/analysis/runs/{run_id}."
@@ -70,53 +81,52 @@ def save_current_analysis(
     }
 
 
-@router.get("/companies")
-def list_companies():
-    """
-    List all registered companies with their run counts.
-    Frontend uses this to populate a company dropdown on the Save
-    dialog, so users pick an existing company rather than retyping a
-    name and creating near-duplicates.
-    """
-    return {"companies": analysis_db.list_companies()}
-
-
 @router.get("/runs")
 def list_analysis_runs(
-    company_id: Optional[int] = Query(
-        None, description="Filter by company_id. Omit to list all runs."
-    ),
+    user=Depends(get_current_user),
 ):
-    """List saved runs, newest first. Optionally filtered by company."""
-    runs = analysis_db.list_runs(company_id=company_id)
+    """
+    List saved runs for the CALLER'S COMPANY ONLY.
+
+    Cross-tenant isolation is enforced server-side: the query is
+    always filtered by the company_id resolved from the DB for the
+    authenticated user. There is no query parameter that lets a client
+    request another company's runs.
+    """
+    runs = analysis_db.list_runs(company_id=user["company_id"])
     return {"total": len(runs), "runs": runs}
 
 
 @router.get("/runs/{run_id}")
-def get_run_detail(run_id: str):
-    """Full detail of a saved run: cluster snapshots, rankings, weights."""
+def get_run_detail(
+    run_id: str,
+    user=Depends(get_current_user),
+):
     detail = analysis_db.get_run_detail(run_id)
     if detail is None:
-        raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found.")
+        raise HTTPException(
+            status_code=404, detail=f"Run '{run_id}' not found."
+        )
+
+    # TENANT GUARD
+    if detail["run"]["company_id"] != user["company_id"]:
+        raise HTTPException(
+            status_code=404, detail=f"Run '{run_id}' not found."
+        )
+
     return detail
 
 
 @router.delete("/runs/{run_id}")
-def delete_run(run_id: str):
-    """Delete a saved run and all its associated snapshots."""
-    if not analysis_db.delete_run(run_id):
-        raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found.")
-    return {"status": "deleted", "run_id": run_id}
-
-
-@router.delete("/companies/{company_id}")
-def delete_company(company_id: int):
-    """
-    Delete a company and cascade-delete ALL its runs and snapshots.
-    Use with care -- there is no undo.
-    """
-    if not analysis_db.delete_company(company_id):
+def delete_run(
+    run_id: str,
+    user=Depends(get_current_user),
+):
+    detail = analysis_db.get_run_detail(run_id)
+    if detail is None or detail["run"]["company_id"] != user["company_id"]:
         raise HTTPException(
-            status_code=404, detail=f"Company id={company_id} not found."
+            status_code=404, detail=f"Run '{run_id}' not found."
         )
-    return {"status": "deleted", "company_id": company_id}
+
+    analysis_db.delete_run(run_id)
+    return {"status": "deleted", "run_id": run_id}
