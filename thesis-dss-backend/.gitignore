@@ -35,3 +35,7 @@ temp_uploads/
 .kaggle/
 **/kaggle.json
 kaggle.json
+
+# SQLite Database
+analysis_history.db
+analysis_history.db-journal
