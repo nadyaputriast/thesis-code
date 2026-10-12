@@ -1,10 +1,11 @@
-from fastapi import APIRouter, HTTPException, Query, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, Body
 from typing import Optional
 
 # Import your newly created schemas
 from app.schemas.fahp_schema import FAHPRequest, FAHPResponse, CriteriaNode, FAHPFullResponse
 from app.services.fahp_service import FAHPService
 from app.db.session_store import session_store
+from app.dependencies.auth import get_current_user
 
 # Create the router instance
 router = APIRouter(
@@ -15,7 +16,8 @@ router = APIRouter(
 @router.post("/calculate", response_model=FAHPResponse)
 def calculate_fahp_weights(
     request: FAHPRequest,
-        session_id: str = Query(..., description="Session ID returned by /api/upload.")
+        session_id: str = Query(..., description="Session ID returned by /api/upload."),
+        user = Depends(get_current_user)
 ):    
     """
     Receives an expert's pairwise comparison matrix, checks consistency,
@@ -33,6 +35,12 @@ def calculate_fahp_weights(
             detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
         )
     
+    if not session_store.verify_ownership(session_id, user["company_id"]):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
+        )
+            
     intensity_matrix = FAHPService.build_intensity_matrix_from_comparison(
         n_criteria=request.n_criteria,
         comparisons=request.comparisons,
@@ -65,7 +73,8 @@ def calculate_fahp_weights(
 @router.post("/calculate-hierarchy", response_model=FAHPFullResponse)
 def calculate_hierarchy(
     session_id: str = Query(..., description="Session ID returned by /api/upload"),
-    root_node: Optional[CriteriaNode] = Body(default=None, description="Optional custom FAHP Tree")
+    root_node: Optional[CriteriaNode] = Body(default=None, description="Optional custom FAHP Tree"),
+    user = Depends(get_current_user)
 ):
     if not session_store.session_exists(session_id):
         raise HTTPException(
@@ -73,6 +82,12 @@ def calculate_hierarchy(
             detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
         )
         
+    if not session_store.verify_ownership(session_id, user["company_id"]):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
+        )
+               
     try:
         # Pydantic's model_dump() converts the recursive object into a pure dictionary
         node_dict = root_node.model_dump() if root_node else None

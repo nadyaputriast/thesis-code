@@ -15,12 +15,20 @@ What is NOT persisted:
 """
 
 import os
+import secrets
 import sqlite3
 import uuid
 from collections import Counter
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+# Join codes: no 0/O/1/I so they survive being read aloud or retyped.
+_JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _generate_join_code(length: int = 10) -> str:
+    return "".join(secrets.choice(_JOIN_CODE_ALPHABET) for _ in range(length))
 
 
 _DEFAULT_DB_PATH = os.path.join(os.getcwd(), "analysis_history.db")
@@ -53,6 +61,7 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS companies (
                 company_id    INTEGER PRIMARY KEY,
                 company_name  TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                join_code     TEXT,
                 created_at    TEXT NOT NULL
             );
 
@@ -109,58 +118,83 @@ def init_db() -> None:
                 ON analysis_runs (company_id, saved_at DESC);
         """)
 
+        # Migration for DBs created before join codes existed:
+        # CREATE TABLE IF NOT EXISTS does not add columns to an old table.
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(companies)")}
+        if "join_code" not in cols:
+            conn.execute("ALTER TABLE companies ADD COLUMN join_code TEXT")
+        for r in conn.execute(
+            "SELECT company_id FROM companies WHERE join_code IS NULL"
+        ).fetchall():
+            conn.execute(
+                "UPDATE companies SET join_code = ? WHERE company_id = ?",
+                (_generate_join_code(), r["company_id"]),
+            )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_companies_join_code "
+            "ON companies (join_code)"
+        )
 
-def get_or_create_company(company_name: str) -> int:
+
+def create_company(company_name: str) -> Dict[str, Any]:
     """
-    Look up a company by name (case-insensitive). Create it if missing.
-    Returns the company_id.
+    Create a NEW company and return {company_id, company_name, join_code}.
 
-    Name is normalized: stripped of leading/trailing whitespace, and
-    internal whitespace is collapsed to single spaces. Empty names are
-    rejected -- 'which company is this?' has no safe default.
+    Raises ValueError if the name is empty or already taken
+    (case-insensitive). Deliberately does NOT "get or create": joining an
+    existing company must go through its join code, never through its name.
     """
     name = " ".join(company_name.split())
     if not name:
         raise ValueError("company_name must not be empty.")
 
+    join_code = _generate_join_code()
+    try:
+        with _connect() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM companies WHERE company_name = ? COLLATE NOCASE",
+                (name,),
+            ).fetchone()
+            if exists:
+                raise ValueError(f"Company name '{name}' is already taken.")
+            cur = conn.execute(
+                "INSERT INTO companies (company_name, join_code, created_at) "
+                "VALUES (?, ?, ?)",
+                (name, join_code,
+                 datetime.now(timezone.utc).isoformat(timespec="seconds")),
+            )
+            return {
+                "company_id": int(cur.lastrowid),
+                "company_name": name,
+                "join_code": join_code,
+            }
+    except sqlite3.IntegrityError:
+        # lost a race on the UNIQUE name (or, astronomically unlikely, the code)
+        raise ValueError(f"Company name '{name}' is already taken.")
+
+
+def get_company_by_join_code(code: str) -> Optional[Dict[str, Any]]:
+    code = (code or "").strip().upper()
+    if not code:
+        return None
     with _connect() as conn:
         row = conn.execute(
-            "SELECT company_id FROM companies WHERE company_name = ? COLLATE NOCASE",
-            (name,)
+            "SELECT company_id, company_name FROM companies WHERE join_code = ?",
+            (code,),
         ).fetchone()
-        if row is not None:
-            return int(row["company_id"])
-
-        cur = conn.execute(
-            "INSERT INTO companies (company_name, created_at) VALUES (?, ?)",
-            (name, datetime.utcnow().isoformat(timespec="seconds")),
-        )
-        return int(cur.lastrowid)
+    return dict(row) if row else None
 
 
-def list_companies() -> List[Dict[str, Any]]:
-    """
-    Return all registered companies with their saved-run counts.
-    Frontend uses this to populate a company dropdown on the Save
-    dialog, so users pick an existing company rather than retyping a
-    name and creating near-duplicates.
-    """
+def get_join_code(company_id: int) -> Optional[str]:
     with _connect() as conn:
-        rows = conn.execute("""
-            SELECT c.company_id,
-                   c.company_name,
-                   c.created_at,
-                   COUNT(r.run_id) AS n_runs
-            FROM companies c
-            LEFT JOIN analysis_runs r ON r.company_id = c.company_id
-            GROUP BY c.company_id
-            ORDER BY c.company_name
-        """).fetchall()
-        return [dict(r) for r in rows]
+        row = conn.execute(
+            "SELECT join_code FROM companies WHERE company_id = ?", (company_id,)
+        ).fetchone()
+    return row["join_code"] if row else None
 
 
 def save_run(
-    company_name: str,
+    company_id: int,
     session_data: Dict[str, Any],
     notes: Optional[str] = None,
 ) -> str:
@@ -169,8 +203,9 @@ def save_run(
 
     Parameters
     ----------
-    company_name : str
-        Company label. Looked up case-insensitively; created if new.
+    company_id : int
+        Owning company (taken from the authenticated user, never from
+        client input).
     session_data : dict
         Must contain 'clustering_result', 'fahp_hierarchical_result',
         and 'vikor_result' -- the same dicts stored in session_store.
@@ -182,8 +217,6 @@ def save_run(
     run_id : str
         Short identifier for the newly-created run.
     """
-    company_id = get_or_create_company(company_name)
-
     clustering = session_data["clustering_result"]
     fahp = session_data["fahp_hierarchical_result"]
     vikor = session_data["vikor_result"]
@@ -210,7 +243,7 @@ def save_run(
             run_id,
             company_id,
             notes,
-            datetime.utcnow().isoformat(timespec="seconds"),
+            datetime.now(timezone.utc).isoformat(timespec="seconds"),
             n_customers,
             winning_model,
             clustering["winning_k"],
@@ -343,3 +376,12 @@ def delete_company(company_id: int) -> bool:
             "DELETE FROM companies WHERE company_id = ?", (company_id,)
         )
         return cur.rowcount > 0
+    
+def get_company_name(company_id: int) -> Optional[str]:
+    """Return the canonical company_name for a given company_id, or None."""
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT company_name FROM companies WHERE company_id = ?",
+            (company_id,)
+        ).fetchone()
+    return row["company_name"] if row else None
