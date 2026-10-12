@@ -20,7 +20,19 @@ def get_best_and_worst_per_criterion(
     matrix: np.ndarray,
     criteria_types: Sequence[str],
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Return best and worst values per criterion for VIKOR normalization (1-6 Rank Scale)."""
+    """
+    Return best and worst values per criterion for VIKOR normalization.
+
+    INPUT MUST BE IN RANK SCALE (1..6), per Tabel 7.3 / Eq. 6.18-6.19:
+      - benefit : rank 1 = best condition,        rank 6 = worst condition
+      - cost    : rank 1 = worst/most dangerous,  rank 6 = best/safest
+
+    The matrix is NOT raw performance scores. If you have raw scores
+    (higher = better for benefit, lower = better for cost), do NOT reuse
+    this function -- silently reinterpreting rank as score will invert
+    the final VIKOR ranking. Add an explicit `scale` parameter and flip
+    the min/max logic if raw-score input is genuinely needed downstream.
+    """
     matrix = np.asarray(matrix, dtype=float)
     if matrix.ndim != 2:
         raise ValueError(f"matrix must be 2D; got shape {matrix.shape}")

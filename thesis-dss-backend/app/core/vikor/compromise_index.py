@@ -74,7 +74,7 @@ def compute_compromise_index(
 def rank_alternatives(Q: np.ndarray) -> np.ndarray:
     """Return alternative indices ordered from best to worst by lowest Q value."""
     Q = np.asarray(Q, dtype=float)
-    return np.argsort(Q)
+    return np.argsort(Q, kind="stable")
 
 
 def vikor_scores(

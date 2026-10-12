@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from typing import Optional
 
 from app.schemas.upload_schema import UploadResponse
 from app.services.upload_service import UploadService
@@ -18,6 +19,12 @@ def upload_transaction_file(
     customer_id_field: str = Form(..., description="Column name for customer ID in the uploaded file."),
     date_field: str = Form(..., description="Column name for transaction date in the uploaded file."),
     amount_field: str = Form(..., description="Column name for transaction amount in the uploaded file."),
+    transaction_id_field: Optional[str] = Form(
+        None,
+        description="Optional. Column name for a unique transaction identifier. "
+                    "If provided, deduplication uses this column; if omitted, "
+                    "only rows identical in ALL columns are treated as duplicates.",
+    ),
     user = Depends(get_current_user),
 ):
     """
@@ -46,6 +53,7 @@ def upload_transaction_file(
             customer_id_field=customer_id_field,
             date_field=date_field,
             amount_field=amount_field,
+            transaction_id_field=transaction_id_field,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

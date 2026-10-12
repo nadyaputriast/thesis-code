@@ -2,6 +2,7 @@ import numpy as np
 
 from app.core.preprocessing.feature_extraction import extract_rfm, extract_lrfm
 from app.core.preprocessing.data_cleaning import (
+    remove_duplicates,
     removed_invalid_records,
     cap_outlier_iqr_matrix,
     conditional_log_transform_matrix,
@@ -95,6 +96,7 @@ class ClusteringService:
         customer_id_field: str,
         date_field: str,
         amount_field: str,
+        transaction_id_field: str = None,
     ) -> dict:
         """Orchestrate RFM vs LRFM competition; return winner."""
         cleaned_records, report = removed_invalid_records(
@@ -103,6 +105,12 @@ class ClusteringService:
             numeric_fields=[amount_field],
             positive_fields=[amount_field],
         )
+        
+        cleaned_records, n_duplicates = remove_duplicates(
+            cleaned_records, 
+            key_fields=[transaction_id_field] if transaction_id_field else None,
+        )
+        report["duplicates"] = n_duplicates
         
         if not cleaned_records:
             raise ValueError("No valid records remain after cleaning.")

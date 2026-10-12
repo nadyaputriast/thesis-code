@@ -26,12 +26,27 @@ def _compute_skewness(values: np.ndarray) -> float:
     return float(np.mean(deviations ** 3) / (std ** 3))
 
 # Duplicated removal
+def _hashable(value: Any) -> Any:
+    if isinstance(value, float) and value != value:
+        return None  # canonical representation of NaN
+    try:
+        hash(value)
+        return value
+    except TypeError:
+        return repr(value)
+    
 def remove_duplicates(records: List[Dict[str, Any]],
-                      key_fields: List[str]) -> Tuple[List[Dict[str, Any]], int]:
+                      key_fields: Optional[List[str]]) -> Tuple[List[Dict[str, Any]], int]:
     seen = set()
     deduped = []
     for row in records:
-        key = tuple(row.get(f) for f in key_fields)
+        if key_fields is None:
+            key = tuple(sorted(
+                ((str(k), _hashable(v)) for k, v in row.items()),
+                key=lambda kv: kv[0],
+            ))
+        else:
+            key = tuple(_hashable(row.get(f)) for f in key_fields)
         if key in seen:
             continue
         seen.add(key)
