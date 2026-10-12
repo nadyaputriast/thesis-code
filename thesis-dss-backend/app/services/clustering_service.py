@@ -26,7 +26,7 @@ class ClusteringService:
 
         # --- Step 1: conditional log transform ---
         n_features = X_raw.shape[1]
-        log_columns = [1, 2] if n_features == 3 else [2, 3]
+        log_columns = list(range(n_features))
         X_log, applied_log = conditional_log_transform_matrix(
             X_raw, columns=log_columns, skew_threshold=1.0, verbose=False,
         )
