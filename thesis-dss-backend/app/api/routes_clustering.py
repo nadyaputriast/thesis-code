@@ -71,6 +71,7 @@ def compare_clustering(
             customer_id_field=field_mapping["customer_id_field"],
             date_field=field_mapping["date_field"],
             amount_field=field_mapping["amount_field"],
+            transaction_id_field=field_mapping.get("transaction_id_field")
         )
 
         response_payload = {

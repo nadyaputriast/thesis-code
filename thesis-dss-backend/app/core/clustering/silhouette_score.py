@@ -82,6 +82,9 @@ def silhouette_samples(X: np.ndarray, labels: np.ndarray) -> np.ndarray:
         denom_safe = np.where(denom == 0.0, 1.0, denom)
         s_c = np.where(denom == 0.0, 0.0, (b_i - a_i) / denom_safe)
         
+        if n_c == 1:
+            s_c = np.zeros(1, dtype=float)
+
         s[idx_c] = s_c
         
     return s

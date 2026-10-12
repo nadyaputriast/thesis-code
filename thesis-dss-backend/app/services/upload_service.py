@@ -16,7 +16,7 @@ Per project_folder_structure.md: services/ knows about HTTP-adjacent
 concerns (file bytes, filenames) and orchestration; it does NOT contain
 algorithm logic -- data_cleaning.py in core/ owns that.
 """
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Tuple, Optional
 import io
 import pandas as pd
 
@@ -31,6 +31,7 @@ class UploadService:
 		customer_id_field: str,
 		date_field: str,
 		amount_field: str,
+        transaction_id_field: Optional[str] = None,
 	) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         """
         Parse an uploaded CSV/Excel file into a list of row-dicts
@@ -100,6 +101,10 @@ class UploadService:
 			"date_field": date_field,
 			"amount_field": amount_field,
 		}
+        
+        if transaction_id_field:
+            required["transaction_id_field"] = transaction_id_field
+            
         missing = [
 			(role, name) for role, name in required.items() if name not in df.columns
 		]
@@ -110,7 +115,7 @@ class UploadService:
 				f" Missing: {missing_decs}. Actual columns: {list(df.columns)}"
 			)
         
-        df = df.where(pd.notnull(df), None)
+        df = df.astype(object).where(pd.notnull(df), None)
         records: List[Dict[str, Any]] = df.to_dict(orient="records")
         
         summary = {

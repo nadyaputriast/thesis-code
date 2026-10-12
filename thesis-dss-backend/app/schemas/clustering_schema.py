@@ -5,14 +5,18 @@ from typing import List
 class CleaningReport(BaseModel):
     """
     Mirrors the `report` dict returned by
-    app/core/preprocessing/data_cleaning.py's removed_invalid_records().
+    app/core/preprocessing/data_cleaning.py's removed_invalid_records(),
+    plus the duplicates count added by ClusteringService.execute_pipeline.
     Field names must match exactly -- see fahp_schema.py's docstring note
     on why response_model mismatches fail as an opaque 500, not a 400.
     """
     missing_required: int = Field(..., description="Rows dropped for a missing customer_id/date/amount.")
     non_numeric: int = Field(..., description="Rows dropped because amount_field could not be parsed as a number.")
     non_positive: int = Field(..., description="Rows dropped because amount_field was <= 0.")
-
+    duplicates: int = Field(
+        default=0,
+        description="Duplicate row dropped, keeping the first occurence. Counted after invalid-record removal, before feature extraction."
+    )
 
 class FeatureSetDetail(BaseModel):
     """

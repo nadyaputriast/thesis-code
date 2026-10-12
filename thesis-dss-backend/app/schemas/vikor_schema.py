@@ -8,7 +8,10 @@ class VikorDynamicRequest(BaseModel):
     """
     decision_matrix: Optional[List[List[float]]] = Field(
         default=None, 
-        description="Custom performance matrix (m alternatives x n criteria)."
+        description=(
+            "Custom performance matrix (m alternatives x n criteria) in RANK scale (1..6): rank 1 = best for 'benefit', rank 1 = worst/most "
+            "dangerous for 'cost'. Do NOT send raw scores -- they will be silently misinterpreted and the ranking will invert."
+        )
     )
     criteria_types: Optional[List[str]] = Field(
         default=None, 
