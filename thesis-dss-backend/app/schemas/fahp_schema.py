@@ -181,3 +181,9 @@ class FAHPFullResponse(BaseModel):
     weights_dict: Dict[str, float] = Field(..., description="Global weights mapping {label: weight}.")
     vikor_weight_vector: List[float] = Field(..., description="Ordered weight array for VIKOR input.")
     criteria_labels: List[str] = Field(..., description="The exact column order generated for VIKOR.")
+    consistency_log: Dict[str, Dict] = Field(
+        default_factory=dict,
+        description="CR dan status konsistensi per level hierarki FAHP. "
+                    "Format: {level_label: {n, CR, is_consistent, "
+                    "n_iterations, J_final}}."
+    )
