@@ -27,7 +27,10 @@ _VALID_ENVIRONMENTS = {"development", "staging", "production"}
 _DEV_HOST_MARKERS = ("localhost", "127.0.0.1", "0.0.0.0")
 
 def _get_cors_origins() -> List[str]:
-    raw = os.getenv("CORS_ORIGINS", "http://localhost:3000")
+    raw = os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    )
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 class Settings:
@@ -64,7 +67,7 @@ class Settings:
         
         if not self.CORS_ORIGINS:
             raise RuntimeError(
-				"CORS_ORIGINS is empty. Every development (dev or staging or prod) needs at least one allowed frontend origin, or the frontend can never call this API. Set it in .env, e.g. CORS_ORIGINS=http://localhost:3000"
+				"CORS_ORIGINS is empty. Every development (dev or staging or prod) needs at least one allowed frontend origin, or the frontend can never call this API. Set it in .env, e.g. CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173"
 			)
         
         if self.ENVIRONMENT == "production":

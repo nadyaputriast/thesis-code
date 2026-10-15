@@ -16,6 +16,29 @@ router = APIRouter(
     tags=["Authentication"]
 )
 
+_PERSONAL_EMAIL_DOMAINS = {
+    "aol.com",
+    "fastmail.com",
+    "gmail.com",
+    "googlemail.com",
+    "gmx.com",
+    "hotmail.com",
+    "icloud.com",
+    "live.com",
+    "mail.com",
+    "me.com",
+    "outlook.com",
+    "proton.me",
+    "protonmail.com",
+    "yahoo.com",
+    "yandex.com",
+    "zoho.com",
+}
+
+
+def _email_domain(email: str) -> str:
+    return email.rsplit("@", 1)[-1].strip().lower()
+
 
 @router.post("/register", response_model=TokenResponse)
 def register(payload: RegisterRequest):
@@ -36,6 +59,7 @@ def register(payload: RegisterRequest):
     if user_db.email_exists(email):
         raise HTTPException(status_code=400, detail="Email is already registered.")
 
+    email_domain = _email_domain(email)
     created_company = False
     created_join_code = None
 
@@ -43,11 +67,38 @@ def register(payload: RegisterRequest):
         company = analysis_db.get_company_by_join_code(payload.join_code)
         if company is None:
             raise HTTPException(status_code=400, detail="Invalid join code.")
+        company_email_domain = company.get("email_domain")
+        if not company_email_domain:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This company's email domain is not configured. "
+                    "Contact your company administrator."
+                ),
+            )
+        if email_domain != company_email_domain.lower():
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"This company only accepts registrations from "
+                    f"@{company_email_domain} email addresses. Your email domain "
+                    f"(@{email_domain}) does not match. Please use an email address "
+                    "from the same company domain."
+                ),
+            )
         company_id = company["company_id"]
         company_name = company["company_name"]
     else:
+        if email_domain in _PERSONAL_EMAIL_DOMAINS:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Personal email providers (@{email_domain}) cannot be used to "
+                    "create a company. Please register with your company email address."
+                ),
+            )
         try:
-            company = analysis_db.create_company(payload.company_name)
+            company = analysis_db.create_company(payload.company_name, email_domain)
         except ValueError as e:
             raise HTTPException(status_code=409, detail=str(e))
         company_id = company["company_id"]

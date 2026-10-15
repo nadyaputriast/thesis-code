@@ -62,6 +62,7 @@ def init_db() -> None:
                 company_id    INTEGER PRIMARY KEY,
                 company_name  TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 join_code     TEXT,
+                email_domain  TEXT,
                 created_at    TEXT NOT NULL
             );
 
@@ -123,6 +124,8 @@ def init_db() -> None:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(companies)")}
         if "join_code" not in cols:
             conn.execute("ALTER TABLE companies ADD COLUMN join_code TEXT")
+        if "email_domain" not in cols:
+            conn.execute("ALTER TABLE companies ADD COLUMN email_domain TEXT")
         for r in conn.execute(
             "SELECT company_id FROM companies WHERE join_code IS NULL"
         ).fetchall():
@@ -136,7 +139,7 @@ def init_db() -> None:
         )
 
 
-def create_company(company_name: str) -> Dict[str, Any]:
+def create_company(company_name: str, email_domain: Optional[str] = None) -> Dict[str, Any]:
     """
     Create a NEW company and return {company_id, company_name, join_code}.
 
@@ -158,9 +161,9 @@ def create_company(company_name: str) -> Dict[str, Any]:
             if exists:
                 raise ValueError(f"Company name '{name}' is already taken.")
             cur = conn.execute(
-                "INSERT INTO companies (company_name, join_code, created_at) "
-                "VALUES (?, ?, ?)",
-                (name, join_code,
+                "INSERT INTO companies (company_name, join_code, email_domain, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (name, join_code, email_domain,
                  datetime.now(timezone.utc).isoformat(timespec="seconds")),
             )
             return {
@@ -179,7 +182,7 @@ def get_company_by_join_code(code: str) -> Optional[Dict[str, Any]]:
         return None
     with _connect() as conn:
         row = conn.execute(
-            "SELECT company_id, company_name FROM companies WHERE join_code = ?",
+            "SELECT company_id, company_name, email_domain FROM companies WHERE join_code = ?",
             (code,),
         ).fetchone()
     return dict(row) if row else None

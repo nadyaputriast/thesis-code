@@ -66,6 +66,7 @@ def upload_transaction_file(
         "customer_id_field": customer_id_field,
         "date_field": date_field,
         "amount_field": amount_field,
+        "transaction_id_field": transaction_id_field,
     })
 
     return UploadResponse(

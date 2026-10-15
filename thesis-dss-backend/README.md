@@ -146,7 +146,7 @@ cp .env.example .env
 | `APP_NAME` | `thesis-dss-backend` | App title in OpenAPI |
 | `APP_VERSION` | `0.1.0` | Version string |
 | `ENVIRONMENT` | `development` | `development` / `staging` / `production` |
-| `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated allowed frontend origins |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed frontend origins |
 | `SESSION_TIMEOUT_MINUTES` | `30` | Inactivity timeout for in-memory sessions |
 | `ANALYSIS_DB_PATH` | `./analysis_history.db` | SQLite file for the audit trail |
 

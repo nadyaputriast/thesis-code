@@ -23,6 +23,7 @@ from app.api import routes_sensitivity
 from app.api import routes_export
 from app.api import routes_analysis
 from app.api import routes_auth
+from app.api import routes_company
 
 from app.db.analysis_db import init_db as init_analysis_db
 from app.db.user_db import init_db as init_user_db
@@ -69,6 +70,7 @@ app.add_middleware(
 )
 
 app.include_router(routes_auth.router)
+app.include_router(routes_company.router)
 app.include_router(routes_upload.router)
 app.include_router(routes_fahp.router)
 app.include_router(routes_clustering.router)

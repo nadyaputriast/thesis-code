@@ -69,6 +69,28 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_users_company
                 ON users (company_id);
         """)
+        conn.execute("""
+            UPDATE companies
+            SET email_domain = lower(substr(
+                (SELECT email FROM users
+                 WHERE users.company_id = companies.company_id
+                 ORDER BY user_id
+                 LIMIT 1),
+                instr(
+                    (SELECT email FROM users
+                     WHERE users.company_id = companies.company_id
+                     ORDER BY user_id
+                     LIMIT 1),
+                    '@'
+                ) + 1
+            ))
+            WHERE email_domain IS NULL
+              AND EXISTS (
+                SELECT 1 FROM users
+                WHERE users.company_id = companies.company_id
+                  AND instr(email, '@') > 0
+              )
+        """)
 
 
 def create_user(

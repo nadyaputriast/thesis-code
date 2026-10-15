@@ -49,11 +49,35 @@ def _insert_run(company_id, run_id="run-A-1"):
 # ---------------------------------------------------------------- register
 
 def test_register_new_company_returns_join_code(client):
-    r = _register(client, "a@x.com", company_name="Bank A")
+    r = _register(client, "a@bankabc.com", company_name="Bank A")
     assert r.status_code in (200, 201), r.text
     data = r.json()
     assert data["access_token"]
     assert len(data["join_code"]) == 10
+    company = analysis_db.get_company_by_join_code(data["join_code"])
+    assert company["email_domain"] == "bankabc.com"
+
+
+def test_personal_email_cannot_create_company(client):
+    r = _register(client, "a@gmail.com", company_name="Bank A")
+    assert r.status_code == 400
+    assert "Personal email providers (@gmail.com)" in r.json()["detail"]
+    with sqlite3.connect(analysis_db.DB_PATH) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM companies").fetchone()[0] == 0
+
+
+def test_join_requires_matching_company_email_domain(client):
+    company = _register(
+        client, "admin@bankabc.com", company_name="Bank A"
+    ).json()
+
+    rejected = _register(client, "member@xyz.com", join_code=company["join_code"])
+    assert rejected.status_code == 403
+    assert "@bankabc.com" in rejected.json()["detail"]
+    assert "(@xyz.com)" in rejected.json()["detail"]
+
+    accepted = _register(client, "member@bankabc.com", join_code=company["join_code"])
+    assert accepted.status_code == 200
 
 
 def test_same_company_name_without_code_is_409_case_insensitive(client):
