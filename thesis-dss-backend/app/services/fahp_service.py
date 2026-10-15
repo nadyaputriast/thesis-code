@@ -133,7 +133,10 @@ class FAHPService:
         return matrix
     
     @staticmethod
-    def solve_hierarchy(node: dict = None, current_global_weight: float = 1.0) -> dict:
+    def solve_hierarchy(node: dict = None, current_global_weight: float = 1.0, cr_log: dict = None) -> dict:
+        if cr_log is None:
+            cr_log = {}
+
         if node is None:
             node = metadata_repo.FAHP_HIERARCHY_ROOT
 
@@ -163,25 +166,37 @@ class FAHPService:
             )
         else:
             raise ValueError(
-                f"Node '{node.get('label')}' has {n} children but neither 'matrix' nor 'comparisons' -- nothing to solve this level with."
+                f"Node '{node.get('label')}' has {n} children but neither "
+                f"'matrix' nor 'comparisons' — nothing to solve this level with."
             )
         
+        node_label = node.get("label", "root")
+        cr_log[node_label] = {
+            "n": n,
+            "CR": pipeline_result["consistency_ratio"],
+            "is_consistent": pipeline_result["is_consistent"],
+            "n_iterations": pipeline_result["n_iterations"],
+            "J_final": pipeline_result["J_final"],
+            "weights": pipeline_result["weights"],
+        }
+
         local_weights = FAHPService._weights_by_label(pipeline_result)
-        leaf_global_weights = {}
         
+        leaf_global_weights = {}
         for child in children:
             child_labels = child["label"]
             child_local_weight = local_weights[child_labels]
             child_global_weight = current_global_weight * child_local_weight
             
-            child_leaves = FAHPService.solve_hierarchy(child, child_global_weight)
+            child_leaves = FAHPService.solve_hierarchy(child, child_global_weight, cr_log)
             leaf_global_weights.update(child_leaves)
         
         return leaf_global_weights
 
     @staticmethod
     def run_full_pipeline(node: dict = None) -> dict:
-        flat_global_weights = FAHPService.solve_hierarchy(node)
+        cr_log = {}
+        flat_global_weights = FAHPService.solve_hierarchy(node, current_global_weight=1.0, cr_log=cr_log)
 
         default_labels = list(metadata_repo.VIKOR_CRITERIA_LABELS)
         if node is None or set(flat_global_weights.keys()) == set(default_labels):
@@ -195,6 +210,7 @@ class FAHPService:
         )
 
         return {
+            "consistency_log": cr_log,
             "weights_dict": flat_global_weights,
             "vikor_weight_vector": ordered_weight_vector.tolist(),
             "criteria_labels": label_order,
