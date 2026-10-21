@@ -88,6 +88,7 @@ class ClusteringService:
             "labels": optimal_model["labels"],
             "data_min": data_min,
             "data_max": data_max,
+            "elbow_curve": [{"k": int(r["k"]), "wcss": float(r["wcss"])} for r in elbow_results],
         }
 
     @staticmethod
@@ -99,12 +100,14 @@ class ClusteringService:
         transaction_id_field: str = None,
     ) -> dict:
         """Orchestrate RFM vs LRFM competition; return winner."""
+        input_transaction_count = len(records)
         cleaned_records, report = removed_invalid_records(
             records,
             required_fields=[customer_id_field, date_field, amount_field],
             numeric_fields=[amount_field],
             positive_fields=[amount_field],
         )
+        valid_transaction_count = len(cleaned_records)
         
         cleaned_records, n_duplicates = remove_duplicates(
             cleaned_records, 
@@ -117,6 +120,13 @@ class ClusteringService:
 
         X_rfm, _ = extract_rfm(cleaned_records, customer_id_field, date_field, amount_field)
         X_lrfm, _ = extract_lrfm(cleaned_records, customer_id_field, date_field, amount_field)
+        feature_preview = [
+            {
+                "rfm": X_rfm[index].tolist(),
+                "lrfm": X_lrfm[index].tolist(),
+            }
+            for index in range(min(10, len(X_rfm)))
+        ]
 
         rfm_metrics = ClusteringService._evaluate_feature_set(X_rfm)
         lrfm_metrics = ClusteringService._evaluate_feature_set(X_lrfm)
@@ -132,6 +142,13 @@ class ClusteringService:
 
         return {
             "cleaning_report": report,
+            "preprocessing": {
+                "input_transaction_count": input_transaction_count,
+                "valid_transaction_count": valid_transaction_count,
+                "unique_transaction_count": len(cleaned_records),
+                "customer_count": len(X_rfm),
+                "feature_preview": feature_preview,
+            },
             "winning_model": winning_model,
             "winning_k": final_metrics["optimal_k"],
             "winning_silhouette_score": final_metrics["silhouette_score"],

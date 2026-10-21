@@ -1,7 +1,7 @@
 # SLSQP From-Scratch Implementation Roadmap
 ### Context: Modified Fuzzy LLSM weight extraction (Wang et al., 2008) for FAHP
 
-This document is a self-contained reference for implementing a **simplified, from-scratch SLSQP solver** to optimize the objective function in Equation 6.12 (Wang et al.'s Modified Fuzzy LLSM), subject to the 5 constraints in Equation 6.13. It is structured so it can be handed directly to an AI assistant or used as a personal checklist, with clear inputs/outputs at each stage.
+This document is a self-contained reference for implementing a **simplified, from-scratch SLSQP solver** to optimize the objective function in Equation 6.13 (Wang et al.'s Modified Fuzzy LLSM), subject to the 5 constraints in Equation 6.14. It is structured so it can be handed directly to an AI assistant or used as a personal checklist, with clear inputs/outputs at each stage.
 
 **Constraint on scope:** This is *not* a general-purpose, industrial-strength SLSQP. It is scoped specifically to a small problem (n = number of criteria/subcriteria being compared, typically 3–8), so simplifications that would be invalid for large-scale problems are acceptable here.
 
@@ -11,7 +11,7 @@ This document is a self-contained reference for implementing a **simplified, fro
 
 ## 0. Problem Definition (fixed, do not change)
 
-**Objective function** (Eq. 6.12 — minimize total logarithmic squared error):
+**Objective function** (Eq. 6.13 — minimize total logarithmic squared error):
 
 ```
 J(w) = Σ_i Σ_{j≠i} [
@@ -23,7 +23,7 @@ J(w) = Σ_i Σ_{j≠i} [
 
 **Decision variables:** `w = [wL_1..wL_n, wM_1..wM_n, wU_1..wU_n]` → length `3n`.
 
-**Constraints** (Eq. 6.13, for all i):
+**Constraints** (Eq. 6.14, for all i):
 1. `wL_i + Σ_{j≠i} wU_j ≥ 1` (inequality)
 2. `wU_i + Σ_{j≠i} wL_j ≤ 1` (inequality)
 3. `Σ_j wM_j = 1` (equality)
@@ -86,7 +86,7 @@ J(w) = Σ_i Σ_{j≠i} [
 **This is the highest-risk phase. Budget extra contingency time here.**
 
 ### 3.1 Scope simplification (explicit, intentional)
-Because `n` is small (few criteria/subcriteria) and the constraint count is fixed at 5 per Eq. 6.13, you do **not** need a general-purpose, scalable active-set QP solver. A simplified version is acceptable:
+Because `n` is small (few criteria/subcriteria) and the constraint count is fixed at 5 per Eq. 6.14, you do **not** need a general-purpose, scalable active-set QP solver. A simplified version is acceptable:
 - Treat equality constraints (3, 4) by direct elimination or Lagrange multiplier substitution into the linear system solved via Phase 1's `solve_linear_system`.
 - Treat inequality constraints (1, 2, 5) via a basic active-set loop: start with no active inequality constraints, solve unconstrained QP step, check which constraints are violated, add violated ones to active set, resolve, repeat until no new violations.
 

@@ -25,6 +25,49 @@ SUPPORTED_EXTENSIONS = {".csv", ".xls", ".xlsx"}
 
 class UploadService:
     @staticmethod
+    def _read_transaction_file(file_bytes: bytes, filename: str) -> pd.DataFrame:
+        ext = UploadService._get_extension(filename)
+        if ext not in SUPPORTED_EXTENSIONS:
+            raise ValueError(
+                f"Unsupported file type '{ext}. Supported: {SUPPORTED_EXTENSIONS}'"
+            )
+
+        try:
+            if ext == ".csv":
+                df = pd.read_csv(io.BytesIO(file_bytes))
+            else:
+                df = pd.read_excel(io.BytesIO(file_bytes))
+        except Exception as e:
+            raise ValueError(
+                f"Failed to parse {filename} as {ext}. Check that the file is a valid, "
+                f"non-corrupt {ext} file and that it has a header row."
+            ) from e
+
+        if df.shape[0] == 0:
+            raise ValueError(
+                f"{filename} parsed successfully but contains 0 data rows "
+                "(header only or empty file)."
+            )
+        return df
+
+    @staticmethod
+    def _build_summary(df: pd.DataFrame) -> dict:
+        df = df.astype(object).where(pd.notnull(df), None)
+        records = df.to_dict(orient="records")
+        return {
+            "n_rows": len(records),
+            "n_columns": len(df.columns),
+            "columns": list(df.columns),
+            "preview": records[:5],
+        }
+
+    @staticmethod
+    def preview_transaction_file(file_bytes: bytes, filename: str) -> dict:
+        """Read column headers and a small preview before the user maps fields."""
+        df = UploadService._read_transaction_file(file_bytes, filename)
+        return UploadService._build_summary(df)
+
+    @staticmethod
     def parse_transaction_file(
 		file_bytes: bytes,
 		filename: str,
@@ -77,24 +120,7 @@ class UploadService:
               later as a cryptic KeyError.
             - Zero data rows after parsing.
         """
-        ext = UploadService._get_extension(filename)
-        if ext not in SUPPORTED_EXTENSIONS:
-            raise ValueError(
-				f"Unsupported file type '{ext}. Supported: {SUPPORTED_EXTENSIONS}'"
-			)
-        
-        try:
-            if ext == '.csv':
-                df = pd.read_csv(io.BytesIO(file_bytes))
-            else:
-                df = pd. read_excel(io.BytesIO(file_bytes))
-        except Exception as e:
-            raise ValueError(
-				f"Failed to parse {filename} as {ext}. Check that the file is a valid, non-corrupt {ext} file annd that it has a header row."
-			) from e
-        
-        if df.shape[0] == 0:
-            raise ValueError(f"{filename} parsed successfully but contains 0 data rows (header only or empty file).")
+        df = UploadService._read_transaction_file(file_bytes, filename)
         
         required = {
 			"customer_id_field": customer_id_field,
@@ -115,16 +141,8 @@ class UploadService:
 				f" Missing: {missing_decs}. Actual columns: {list(df.columns)}"
 			)
         
-        df = df.astype(object).where(pd.notnull(df), None)
-        records: List[Dict[str, Any]] = df.to_dict(orient="records")
-        
-        summary = {
-			"n_rows": len(records),
-			"n_columns": len(df.columns),
-			"columns": list(df.columns),
-			"preview": records[:5],
-		}
-        
+        summary = UploadService._build_summary(df)
+        records = df.astype(object).where(pd.notnull(df), None).to_dict(orient="records")
         return records, summary
     
     @staticmethod

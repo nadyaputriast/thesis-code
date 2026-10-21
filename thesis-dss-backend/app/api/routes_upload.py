@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from typing import Optional
 
-from app.schemas.upload_schema import UploadResponse
+from app.schemas.upload_schema import UploadPreviewResponse, UploadResponse
 from app.services.upload_service import UploadService
 from app.db.session_store import session_store
 from app.dependencies.auth import get_current_user
@@ -12,6 +12,35 @@ router = APIRouter(
     prefix="/api",
     tags=["Upload"]
 )
+
+
+def _read_upload_bytes(file: UploadFile) -> bytes:
+    file_bytes = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(file_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File too large. Maximum allowed size is "
+                   f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MB."
+        )
+    return file_bytes
+
+
+@router.post("/upload/preview", response_model=UploadPreviewResponse)
+def preview_transaction_file(
+    file: UploadFile = File(...),
+    _user=Depends(get_current_user),
+):
+    """Return file headers and sample rows so the user can map columns."""
+    try:
+        return UploadService.preview_transaction_file(
+            file_bytes=_read_upload_bytes(file),
+            filename=file.filename or "",
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"An unexpected error occurred: {str(e)}")
+
 
 @router.post("/upload", response_model=UploadResponse)
 def upload_transaction_file(
@@ -38,18 +67,10 @@ def upload_transaction_file(
     """
     # Sync endpoint -> use the underlying file object. Read at most
     # MAX+1 bytes so an oversized upload is rejected without buffering it all.
-    file_bytes = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(file_bytes) > MAX_UPLOAD_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail=f"File too large. Maximum allowed size is "
-                   f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MB."
-        )
-
     try:
         records, summary = UploadService.parse_transaction_file(
-            file_bytes=file_bytes,
-            filename=file.filename,
+            file_bytes=_read_upload_bytes(file),
+            filename=file.filename or "",
             customer_id_field=customer_id_field,
             date_field=date_field,
             amount_field=amount_field,

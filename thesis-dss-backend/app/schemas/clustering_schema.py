@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Dict
 
 
 class CleaningReport(BaseModel):
@@ -17,6 +17,11 @@ class CleaningReport(BaseModel):
         default=0,
         description="Duplicate row dropped, keeping the first occurence. Counted after invalid-record removal, before feature extraction."
     )
+
+class ElbowPoint(BaseModel):
+    k: int = Field(..., description="Number of clusters evaluated.")
+    wcss: float = Field(..., description="Within-cluster sum of squares at k.")
+
 
 class FeatureSetDetail(BaseModel):
     """
@@ -43,6 +48,20 @@ class FeatureSetDetail(BaseModel):
     )
     data_min: List[float] = Field(..., description="Global minimums of the raw features.")
     data_max: List[float] = Field(..., description="Global maximums of the raw features.")
+    elbow_curve: List[ElbowPoint] = Field(default_factory=list)
+
+
+class FeaturePreview(BaseModel):
+    rfm: List[float]
+    lrfm: List[float]
+
+
+class PreprocessingSummary(BaseModel):
+    input_transaction_count: int
+    valid_transaction_count: int
+    unique_transaction_count: int
+    customer_count: int
+    feature_preview: List[FeaturePreview] = Field(default_factory=list)
 
 
 class ClusteringResponse(BaseModel):
@@ -65,5 +84,6 @@ class ClusteringResponse(BaseModel):
     )
     data_min: List[float] = Field(..., description="Global minimums for the winning model.")
     data_max: List[float] = Field(..., description="Global maximums for the winning model.")
+    preprocessing: PreprocessingSummary
     rfm_details: FeatureSetDetail
     lrfm_details: FeatureSetDetail

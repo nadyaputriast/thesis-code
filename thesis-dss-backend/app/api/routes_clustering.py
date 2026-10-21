@@ -27,6 +27,10 @@ def _feature_detail_to_json(detail: dict) -> dict:
         "labels": detail["labels"].tolist(),
         "data_min": detail["data_min"].tolist(),
         "data_max": detail["data_max"].tolist(),
+        "elbow_curve": [
+            {"k": int(point["k"]), "wcss": float(point["wcss"])}
+            for point in detail["elbow_curve"]
+        ],
     }
 
 
@@ -83,6 +87,7 @@ def compare_clustering(
             "centroids_raw": result["centroids_raw"].tolist(),
             "data_min": result["data_min"].tolist(),
             "data_max": result["data_max"].tolist(),
+            "preprocessing": result["preprocessing"],
             "rfm_details": _feature_detail_to_json(result["rfm_details"]),
             "lrfm_details": _feature_detail_to_json(result["lrfm_details"]),
         }
