@@ -1,5 +1,8 @@
+import math
+from datetime import datetime
 from typing import List, Dict, Any, Tuple, Optional
 import numpy as np
+from app.core.preprocessing.date_parsing import parse_date
 
 def _compute_skewness(values: np.ndarray) -> float:
     """
@@ -35,18 +38,60 @@ def _hashable(value: Any) -> Any:
     except TypeError:
         return repr(value)
     
+def _is_missing(value: Any) -> bool:
+    """True for values that carry no information.
+
+    Covers None, empty/whitespace-only strings, and float NaN. Note that
+    `float('nan')` is NOT equal to itself, so the old `in (None, "")`
+    check let NaN amounts through to feature extraction, where they
+    poisoned every centroid. Also, "   " is not an empty string, so a
+    cells-full-of-spaces column used to be treated as valid.
+    """
+    if value is None:
+        return True
+    if isinstance(value, float) and math.isnan(value):
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    try:
+        # Catches pandas NaT / numpy datetime64('NaT') as well, without
+        # taking a pandas dependency in this module.
+        if value != value:  # noqa: PLR0124 - NaN/NaT self-inequality
+            return True
+    except (TypeError, ValueError):
+        pass
+    return False
+
 def remove_duplicates(records: List[Dict[str, Any]],
                       key_fields: Optional[List[str]]) -> Tuple[List[Dict[str, Any]], int]:
+    """
+    Drop duplicate rows, keeping the first occurrence.
+
+    When `key_fields` is provided (e.g. ["Transaction ID"]), rows whose key
+    is missing fall back to a full-row comparison instead of being
+    collapsed together. The old implementation keyed every null
+    transaction_id as `(None,)`, so 60k rows with no transaction ID became
+    ONE row. That is silent, catastrophic data loss.
+    """
     seen = set()
     deduped = []
     for row in records:
-        if key_fields is None:
+        if key_fields is not None:
+            key_values = tuple(_hashable(row.get(f)) for f in key_fields)
+            if any(_is_missing(row.get(f)) for f in key_fields):
+                key = ("__missing_key__",) + tuple(
+                    sorted(
+                        ((str(k), _hashable(v)) for k, v in row.items()),
+                        key=lambda kv: kv[0],
+                    )
+                )
+            else:
+                key = key_values
+        else:
             key = tuple(sorted(
                 ((str(k), _hashable(v)) for k, v in row.items()),
                 key=lambda kv: kv[0],
             ))
-        else:
-            key = tuple(_hashable(row.get(f)) for f in key_fields)
         if key in seen:
             continue
         seen.add(key)
@@ -57,27 +102,74 @@ def remove_duplicates(records: List[Dict[str, Any]],
 def removed_invalid_records(records: List[Dict[str, Any]],
                             required_fields: List[str],
                             numeric_fields: Optional[List[str]]=None,
-                            positive_fields: Optional[List[str]]=None
+                            positive_fields: Optional[List[str]]=None,
+                            date_fields: Optional[List[str]]=None,
+                            date_format: Optional[str]=None,
+                            keep_fields: Optional[List[str]]=None
 							) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
+    """
+    Validate rows and return cleaned copies.
+
+    Parameters
+    ----------
+    required_fields : fields that must be present and non-blank.
+    numeric_fields : fields that must parse to a FINITE float.
+    positive_fields : numeric fields that must be > 0.
+    date_fields : fields that must parse as a date. New -- previously a
+        malformed date slipped through cleaning and aborted the whole
+        clustering run inside feature extraction.
+    date_format : UI label ("DD/MM/YYYY") or raw strptime pattern. None =
+        auto-detect per value.
+    keep_fields : if given, the returned dicts contain only these fields.
+        The upload path uses this to stop carrying 10 unused columns per
+        transaction in server memory. Fields in numeric_fields/date_fields
+        are stored in their PARSED form (float / datetime) so downstream
+        feature extraction does not have to parse them a second time.
+
+    Returns
+    -------
+    (cleaned_records, report)
+        report keys: missing_required, non_numeric, non_positive,
+        invalid_date, total_rows, kept_rows, dropped_rows.
+
+    Each rejected row is counted exactly once (first failing check wins),
+    so the numbers always add up to dropped_rows.
+    """
     numeric_fields = numeric_fields or []
     positive_fields = positive_fields or []
-    
+    date_fields = date_fields or []
+
     cleaned = []
-    report = {"missing_required": 0, "non_numeric": 0, "non_positive": 0}
-    
+    report = {
+        "missing_required": 0,
+        "non_numeric": 0,
+        "non_positive": 0,
+        "invalid_date": 0,
+        "total_rows": len(records),
+        "kept_rows": 0,
+        "dropped_rows": 0,
+    }
+
     for row in records:
-        if any(row.get(f) in (None, "") for f in required_fields):
+        if any(_is_missing(row.get(f)) for f in required_fields):
             report["missing_required"] += 1
             continue
-        
+
+        parsed: Dict[str, Any] = {}
+
         numeric_ok = True
-        parsed = {}
         for f in numeric_fields:
             try:
-                parsed[f] = float(row[f])
+                value = float(row[f])
             except (TypeError, ValueError, KeyError):
                 numeric_ok = False
                 break
+            # Reject NaN and +/-inf: float() happily accepts "nan"/"inf",
+            # and a single NaN amount silently destroys every mean.
+            if not math.isfinite(value):
+                numeric_ok = False
+                break
+            parsed[f] = value
         if not numeric_ok:
             report["non_numeric"] += 1
             continue
@@ -85,9 +177,27 @@ def removed_invalid_records(records: List[Dict[str, Any]],
         if any(parsed.get(f, 0.0) <= 0.0 for f in positive_fields):
             report["non_positive"] += 1
             continue
-        
-        cleaned.append(row)
-        
+
+        date_ok = True
+        for f in date_fields:
+            try:
+                parsed[f] = parse_date(row[f], date_format=date_format)
+            except (TypeError, ValueError, KeyError):
+                date_ok = False
+                break
+        if not date_ok:
+            report["invalid_date"] += 1
+            continue
+
+        if keep_fields is None:
+            out = dict(row)
+        else:
+            out = {f: row.get(f) for f in keep_fields}
+        out.update(parsed)
+        cleaned.append(out)
+
+    report["kept_rows"] = len(cleaned)
+    report["dropped_rows"] = report["total_rows"] - len(cleaned)
     return cleaned, report
 
 # IQR-based outlier capping
@@ -143,7 +253,8 @@ def conditional_log_transform_matrix(
     X: np.ndarray,
     columns: List[int],
     skew_threshold: float = 1.0,
-    verbose: bool = True
+    verbose: bool = True,
+    precomputed_skewness: Optional[Dict[int, float]] = None
 ) -> Tuple[np.ndarray, Dict[int, bool]]:
     """
     Apply log1p ONLY to columns whose absolute skewness exceeds the
@@ -189,7 +300,13 @@ def conditional_log_transform_matrix(
     applied: Dict[int, bool] = {}
 
     for j in columns:
-        sk = _compute_skewness(X_out[:, j])
+        # Callers that already computed skewness (clustering_service does,
+        # for the report) can pass it in instead of paying for a second
+        # full pass over the column.
+        if precomputed_skewness is not None and j in precomputed_skewness:
+            sk = precomputed_skewness[j]
+        else:
+            sk = _compute_skewness(X_out[:, j])
         if abs(sk) > skew_threshold:
             X_out[:, j] = np.log1p(X_out[:, j])
             applied[j] = True

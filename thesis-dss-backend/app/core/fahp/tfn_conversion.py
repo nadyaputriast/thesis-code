@@ -6,15 +6,27 @@ Implements:
     build_tfn_matrix_from_crisp(crisp_matrix, n) -> l, m, u arrays
     verify_reciprocal_property(l, m, u, n) -> (bool, violations)
 
-Scale from proposal Table 6.1:
-    Intensity 1: (1, 1, 1)
-    Intensity 2: (1/2, 1, 3/2)
-    Intensity k: ((k-1)/2, k/2+1/2, (k+1)/2) -- generalized pattern
-    Reciprocal: (1/u, 1/m, 1/l)
+Scale from proposal Table 6.1 (DEFINED METHOD -- do not change casually):
+    Intensity 1       : (1, 1, 1)
+    Intensity k (2..9): ((k-1)/2, k/2, (k+1)/2)
+    Reciprocal        : (1/u, 1/m, 1/l)
+
+This is NOT the standard (k-1, k, k+1) Saaty fuzzification. The modal
+value is k/2, not k, so the 1-9 judgments are compressed onto a [1, 5]
+range (intensity 9 has modal 4.5; intensity 2 has the same modal value
+as intensity 1). That is intentional per Table 6.1, and it is why the
+FAHP weights differ materially from crisp AHP priorities: for the
+consistent matrix [[1,3,5],[1/3,1,3],[1/5,1/3,1]] this path returns
+~0.478/0.317/0.205, while Saaty's geometric mean gives
+0.637/0.258/0.105. If the scale ever changes, Table 6.1 and the
+methodology chapter must change with it -- and the TFN tests in
+tests/core/test_fahp_consistency.py (Part A1) will fail on purpose.
 """
 import numpy as np
 import warnings
 
+# Verbatim Table 6.1 values. See the module docstring for the semantics:
+# the modal value is k/2 for k >= 2, not k.
 _TFN_SCALE = {
     1: (1.0,  1.0,  1.0),
     2: (0.5,  1.0,  1.5),
@@ -35,6 +47,36 @@ def linguistic_to_tfn(intensity):
         )
     return _TFN_SCALE[intensity]
 
+def _tfn_for_ratio(value):
+    """
+    Map one Saaty ratio cell to its TFN.
+
+    Accepts an integer 1..9 (preferred side is the row criterion) or its
+    reciprocal 1/k (preferred side is the column criterion). Non-representable
+    values are rejected instead of being rounded silently: the form only emits
+    intensity/preferred pairs, so anything else is a caller bug.
+    """
+    value = float(value)
+    if not np.isfinite(value) or value <= 0.0:
+        raise ValueError(f"Saaty ratio must be finite and > 0; got {value!r}.")
+
+    if value >= 1.0:
+        k = int(round(value))
+        if k > 9 or abs(value - k) > 1e-9:
+            raise ValueError(
+                f"Saaty ratio {value!r} is not representable: use an integer "
+                f"1-9, or send the reciprocal side via preferred='j'."
+            )
+        return linguistic_to_tfn(k)
+
+    reciprocal_k = int(round(1.0 / value))
+    if reciprocal_k > 9 or abs(value - 1.0 / reciprocal_k) > 1e-9:
+        raise ValueError(
+            f"Saaty ratio {value!r} is not representable: use 1/k for an "
+            f"integer k in 1-9, or send the other side via preferred='j'."
+        )
+    return reciprocal_tfn(*linguistic_to_tfn(reciprocal_k))
+
 def reciprocal_tfn(l, m, u):
     return (1.0/u, 1.0/m, 1.0/l)
 
@@ -47,16 +89,14 @@ def build_tfn_matrix(intensity_matrix, n, fill_lower=True):
             if i == j:
                 l[i,j] = m[i,j] = u[i,j] = 1.0
             elif i < j:
-                k = intensity_matrix[i][j]
-                li, mi, ui = linguistic_to_tfn(k)
+                li, mi, ui = _tfn_for_ratio(intensity_matrix[i][j])
                 l[i,j], m[i,j], u[i,j] = li, mi, ui
                 if fill_lower:
                     lp, mp, up = reciprocal_tfn(li, mi, ui)
                     l[j,i], m[j,i], u[j,i] = lp, mp, up
             else:
                 if not fill_lower:
-                    k = intensity_matrix[i][j]
-                    li, mi, ui = linguistic_to_tfn(k)
+                    li, mi, ui = _tfn_for_ratio(intensity_matrix[i][j])
                     l[i,j], m[i,j], u[i,j] = li, mi, ui
     return l, m, u
 

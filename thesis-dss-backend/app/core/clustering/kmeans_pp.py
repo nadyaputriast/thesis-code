@@ -9,10 +9,30 @@ def euclidean_distance(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.sqrt(np.sum(diff * diff)))
 
 def pairwise_sq_distances(X: np.ndarray, centroids: np.ndarray) -> np.ndarray:
+    """
+    Squared Euclidean distances, shape (n_samples, k), via the matrix
+    identity ||x-c||^2 = ||x||^2 + ||c||^2 - 2 x.c.
+
+    The previous implementation materialised an (n_samples, k, n_features)
+    difference tensor on every Lloyd iteration. For 9,000 customers, k=10,
+    d=4 that is 360k temporary floats per iteration, times ~40 iterations,
+    times 160 fits in the elbow sweep. The BLAS formulation is several
+    times faster and allocates one (n_samples, k) block instead.
+    """
     X = np.asarray(X, dtype=float)
     centroids = np.asarray(centroids, dtype=float)
-    diff = X[:, np.newaxis, :] - centroids[np.newaxis, :, :]
-    return np.sum(diff * diff, axis=2)
+
+    x_sq = np.einsum("ij,ij->i", X, X)[:, np.newaxis]
+    c_sq = np.einsum("ij,ij->i", centroids, centroids)[np.newaxis, :]
+
+    sq = X @ centroids.T
+    sq *= -2.0
+    sq += x_sq
+    sq += c_sq
+    # Floating-point cancellation can yield a tiny negative value for a
+    # point that sits exactly on a centroid; WCSS must never go negative.
+    np.maximum(sq, 0.0, out=sq)
+    return sq
 
 # K-means start initialization
 def kmeans_pp_init(X: np.ndarray, k: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
@@ -79,21 +99,29 @@ def compute_centroids(X: np.ndarray,
                       k: int,
                       rng: Optional[np.random.Generator] = None
                       ) -> np.ndarray:
+    """
+    Recompute centroids as the mean of their members.
+
+    Uses one np.bincount per feature instead of k boolean masks. The old
+    mask loop allocated a length-n boolean array plus a fancy-indexed copy
+    for every cluster on every Lloyd iteration -- with 4,344 iterations in
+    a single RFM run that was the second-largest cost in the pipeline.
+    """
     X = np.asarray(X, dtype=float)
+    labels = np.asarray(labels)
     n_features = X.shape[1]
+
+    counts = np.bincount(labels, minlength=k)
     centroids = np.zeros((k, n_features), dtype=float)
-    
-    empty_clusters = []
-    for j in range(k):
-        mask = labels == j
-        if np.any(mask):
-            centroids[j] = X[mask].mean(axis=0)
-        else:
-            empty_clusters.append(j)
-    
-    if empty_clusters:
-        filled = [j for j in range(k) if j not in empty_clusters]
-        if filled:
+
+    for j in range(n_features):
+        sums = np.bincount(labels, weights=X[:, j], minlength=k)
+        np.divide(sums, counts, out=centroids[:, j], where=counts > 0)
+
+    empty_clusters = np.flatnonzero(counts == 0)
+    if len(empty_clusters):
+        filled = np.flatnonzero(counts > 0)
+        if len(filled):
             filled_centroids = centroids[filled]
             sq_dist_to_filled = pairwise_sq_distances(X, filled_centroids)
             nearest_filled_sq_dist = np.min(sq_dist_to_filled, axis=1)

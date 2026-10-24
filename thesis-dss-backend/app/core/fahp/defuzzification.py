@@ -133,6 +133,10 @@ def defuzzify_and_rank(wL, wM, wU, labels=None):
     for i in range(n):
         entries.append({
             "label": labels[i],
+            # Keep the original position: the list is re-sorted below, and
+            # callers that zip weights against their input labels would
+            # otherwise attach every weight to the wrong criterion.
+            "criteria_index": i,
             "wL": float(wL[i]),
             "wM": float(wM[i]),
             "wU": float(wU[i]),
