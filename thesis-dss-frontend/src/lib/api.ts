@@ -4,29 +4,58 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, ''
 
 export class ApiError extends Error {
   readonly status: number
+  /** Machine-readable code from the backend, e.g. "session_expired". */
+  readonly code: string | null
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code: string | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
-async function responseError(response: Response): Promise<string> {
+type ParsedError = { message: string; code: string | null }
+
+/**
+ * The backend returns `{ detail: string, code?: string }`. `detail` can also
+ * be a string array (FastAPI validation) or an object with `message`.
+ */
+async function parseErrorResponse(response: Response): Promise<ParsedError> {
   const body: unknown = await response.json().catch(() => null)
-  if (typeof body === 'object' && body !== null && 'detail' in body) {
-    const detail = body.detail
-    if (typeof detail === 'string') return detail
-    if (Array.isArray(detail)) {
-      const messages = detail.flatMap((item: unknown) =>
-        typeof item === 'object' && item !== null && 'msg' in item &&
-        typeof item.msg === 'string' ? [item.msg] : [],
-      )
-      if (messages.length) return messages.join(' ')
+  let message = `Permintaan gagal (${response.status}).`
+  let code: string | null = null
+
+  if (typeof body === 'object' && body !== null) {
+    if ('code' in body && typeof body.code === 'string') code = body.code
+    if ('detail' in body) {
+      const detail = body.detail
+      if (typeof detail === 'string') {
+        message = detail
+      } else if (Array.isArray(detail)) {
+        const messages = detail.flatMap((item: unknown) =>
+          typeof item === 'object' && item !== null && 'msg' in item &&
+          typeof item.msg === 'string' ? [item.msg] : [],
+        )
+        if (messages.length) message = messages.join(' ')
+      } else if (
+        typeof detail === 'object' && detail !== null &&
+        'message' in detail && typeof detail.message === 'string'
+      ) {
+        message = detail.message
+      }
     }
   }
-  return `Request failed (${response.status}).`
+
+  return { message, code }
 }
+
+/**
+ * Safety net for the global busy lock: a hung request must not disable the
+ * navigation forever. Long pipeline runs on this dataset finish well under
+ * this; the timeout exists to turn a dead socket into a releasable error.
+ */
+const REQUEST_TIMEOUT_MS = 10 * 60 * 1000
 
 async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
@@ -36,69 +65,358 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
     headers.set('Content-Type', 'application/json')
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
-  if (response.status === 401) {
-    clearToken()
-    localStorage.removeItem('user')
-    localStorage.removeItem('session_id')
-    window.location.assign('/login')
+  const controller = new AbortController()
+  let timedOut = false
+  const abortFromCaller = () => controller.abort()
+  if (init.signal) {
+    if (init.signal.aborted) controller.abort()
+    else init.signal.addEventListener('abort', abortFromCaller)
   }
-  return response
+  const timeout = window.setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, REQUEST_TIMEOUT_MS)
+
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    })
+    if (response.status === 401) {
+      clearToken()
+      localStorage.removeItem('user')
+      localStorage.removeItem('session_id')
+      window.location.assign('/login')
+    }
+    return response
+  } catch (error) {
+    if (timedOut) {
+      throw new ApiError(
+        'Permintaan melewati batas waktu 10 menit. Periksa backend lalu coba lagi.',
+        0,
+        'request_timeout',
+      )
+    }
+    throw error
+  } finally {
+    window.clearTimeout(timeout)
+    init.signal?.removeEventListener('abort', abortFromCaller)
+  }
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await send(path, init)
-  if (!response.ok) throw new ApiError(await responseError(response), response.status)
+  if (!response.ok) {
+    const { message, code } = await parseErrorResponse(response)
+    throw new ApiError(message, response.status, code)
+  }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
 
 export async function apiDownload(path: string): Promise<Blob> {
   const response = await send(path)
-  if (!response.ok) throw new ApiError(await responseError(response), response.status)
+  if (!response.ok) {
+    const { message, code } = await parseErrorResponse(response)
+    throw new ApiError(message, response.status, code)
+  }
   return response.blob()
 }
 
-export type UploadResult = {
-  status: string
-  session_id: string
+// ---------------------------------------------------------------------------
+// Upload / ingestion
+// ---------------------------------------------------------------------------
+
+export type ColumnProfile = {
+  name: string
+  dtype: string
+  sample_size: number
+  non_null: number
+  null_percent: number
+  unique: number
+  looks_like: 'date' | 'number' | 'text'
+  parse_rate: number
+  sample_values: string[]
+}
+
+export type SuggestedMapping = {
+  customer_id_field: string | null
+  date_field: string | null
+  amount_field: string | null
+  transaction_id_field: string | null
+}
+
+export type UploadPreviewResult = {
   n_rows: number
   n_columns: number
   columns: string[]
   preview: Record<string, unknown>[]
 }
 
+export type UploadInspectResult = UploadPreviewResult & {
+  staging_id: string
+  filename: string
+  column_profiles: ColumnProfile[]
+  suggested_mapping: SuggestedMapping
+  date_format_detected: string | null
+  date_format_ambiguous: boolean
+  supported_date_formats: string[]
+  warnings: string[]
+}
+
+export type UploadQuality = {
+  date_parse_rate: number
+  amount_valid_rate: number
+  distinct_customers_in_sample: number
+  sample_rows: number
+  kept_columns: string[]
+}
+
+export type UploadResult = UploadPreviewResult & {
+  status: string
+  session_id: string
+  filename: string
+  field_mapping: Record<string, unknown>
+  quality: UploadQuality
+  warnings: string[]
+}
+
+export type SessionInfo = {
+  session_id: string
+  valid: boolean
+  created_at: number
+  last_activity: number
+  expires_in_seconds: number
+  stages: {
+    upload: boolean
+    clustering: boolean
+    fahp: boolean
+    vikor: boolean
+    sensitivity: boolean
+  }
+  upload: UploadResult | null
+}
+
+// ---------------------------------------------------------------------------
+// Clustering / preprocessing
+// ---------------------------------------------------------------------------
+
+export type HistogramSummary = {
+  bin_edges: number[]
+  counts: number[]
+  mean: number
+  std: number
+  n: number
+}
+
+export type FeaturePreprocessingTrace = {
+  feature: string
+  skewness_before: number
+  log1p_applied: boolean
+  skewness_after: number
+  iqr_lower: number | null
+  iqr_upper: number | null
+  capped_count: number
+  capped_percent: number
+  mean_before_zscore: number
+  std_before_zscore: number
+  raw_min: number
+  raw_max: number
+  raw_mean: number
+  histogram_before?: HistogramSummary
+  histogram_after?: HistogramSummary
+}
+
+export type PreprocessingTrace = {
+  log_method: string
+  skewness_threshold: number
+  skewness_rule: string
+  iqr_factor: number
+  features: FeaturePreprocessingTrace[]
+}
+
+export type ElbowPoint = {
+  k: number
+  wcss: number
+}
+
+export type DateRange = {
+  min: string | null
+  max: string | null
+  /** max - min in days; zero means every transaction falls on one day. */
+  span_days: number | null
+}
+
+export type FeatureCorrelation = {
+  features: string[]
+  /** matrix[i][j] is Pearson r for features[i] vs features[j]; null = undefined. */
+  matrix: (number | null)[][]
+}
+
+export type FeatureSetDetail = {
+  optimal_k: number
+  silhouette_score: number
+  silhouette_sampled: boolean
+  silhouette_sample_size: number | null
+  wcss: number
+  centroids_raw: number[][]
+  labels: number[]
+  cluster_sizes: number[]
+  data_min: number[]
+  data_max: number[]
+  k_range: { min: number; max: number }
+  elbow_curve: ElbowPoint[]
+  preprocessing_trace: PreprocessingTrace
+  /** Optional for cached results produced before the Data profile existed. */
+  feature_correlation?: FeatureCorrelation | null
+}
+
+export type CleaningReport = {
+  missing_required: number
+  invalid_date: number
+  non_numeric: number
+  non_positive: number
+  duplicates: number
+  total_rows: number
+  kept_rows: number
+  dropped_rows: number
+  dedupe_key: string
+}
+
+export type StageMetric = {
+  label: string
+  value: string | number | boolean | null
+}
+
+export type StageReport = {
+  key: string
+  title: string
+  applied: boolean
+  summary: string
+  rows_before: number | null
+  rows_after: number | null
+  metrics: StageMetric[]
+  models?: Record<string, {
+    k_range: { min: number; max: number }
+    silhouette_sampled: boolean
+    silhouette_sample_size: number | null
+    features: FeaturePreprocessingTrace[]
+  }>
+}
+
+export type PreprocessingSummary = {
+  input_transaction_count: number
+  valid_transaction_count: number
+  duplicate_transaction_count: number
+  unique_transaction_count: number
+  transaction_count_after_deduplication: number
+  customer_count: number
+  /** Anchor date for Recency: the latest transaction date in the file. */
+  reference_date: string | null
+  reference_date_source: string | null
+  /** Optional for cached results produced before the Data profile existed. */
+  date_range?: DateRange | null
+  reduction: {
+    input_transaction_rows: number
+    analysis_ready_transaction_rows: number
+    customer_feature_rows: number
+    rfm_feature_count: number
+    lrfm_feature_count: number
+    row_reduction_percent: number
+  }
+  feature_preview: {
+    customer_id: string | null
+    rfm: number[]
+    lrfm: number[]
+  }[]
+  stages: StageReport[]
+  timings: Record<string, number>
+}
+
 export type ClusteringResult = {
+  status?: string
   winning_model: string
   winning_k: number
   winning_silhouette_score: number
-  cleaning_report: Record<string, number>
-  rfm_details: { optimal_k: number; silhouette_score: number; wcss: number }
-  lrfm_details: { optimal_k: number; silhouette_score: number; wcss: number }
+  centroids_raw: number[][]
+  data_min: number[]
+  data_max: number[]
+  cleaning_report: CleaningReport
+  preprocessing: PreprocessingSummary
+  rfm_details: FeatureSetDetail
+  lrfm_details: FeatureSetDetail
+}
+
+export type FahpWeight = {
+  rank: number
+  label: string
+  /**
+   * 0-based position in the criteria order that was submitted for this level.
+   * The list is sorted by normalized weight, so this is the only safe way to
+   * map a weight back to the input row.
+   */
+  criteria_index: number
+  wL: number
+  wM: number
+  wU: number
+  crisp: number
+  normalized: number
+}
+
+export type FahpConsistencyLevel = {
+  n: number
+  CR: number
+  is_consistent: boolean
+  n_iterations: number
+  J_final: number
+  weights: FahpWeight[]
 }
 
 export type FahpResult = {
   weights_dict: Record<string, number>
+  /** Ordered exactly like criteria_labels; this is the VIKOR handoff. */
   vikor_weight_vector: number[]
   criteria_labels: string[]
+  consistency_log: Record<string, FahpConsistencyLevel>
+}
+
+export type VikorRankingEntry = {
+  alternative_index: number
+  alternative_label: string | null
+  /** 1 = lowest Q. */
+  rank: number
+  /** Modified Q at v=0.5, beta=0.5. */
+  Q: number
+  is_valid_compromise: boolean
+}
+
+export type VikorClusterEvaluation = {
+  cluster_index: number
+  /** Min-max normalized centroid of this cluster (global data_min/data_max). */
+  centroid_norm: number[]
+  /** Normalized Euclidean distance from each strategy target to this centroid. */
+  strategy_distances: number[]
+  /** Sorted by Q ascending. */
+  recommended_ranking: VikorRankingEntry[]
+  /** Alternative indices, not rank positions. Often 2-4 entries. */
+  valid_compromise_solutions: number[]
+  sensitivity_analysis: {
+    trs_full_percent: number
+    trs_unique_percent: number
+    /**
+     * The ranking TRS is measured against. It is the base VIKOR ranking at
+     * v=0.5, beta=0.0 -- NOT the beta=0.5 result in this same object.
+     */
+    baseline_v: number
+    baseline_beta: number
+  }
 }
 
 export type VikorResult = {
+  status?: string
   total_clusters: number
-  cluster_evaluations: {
-    cluster_index: number
-    recommended_ranking: {
-      rank: number
-      alternative_label: string | null
-      Q: number
-      is_valid_compromise?: boolean
-    }[]
-    valid_compromise_solutions: number[]
-    sensitivity_analysis: {
-      trs_full_percent: number
-      trs_unique_percent: number
-    }
-  }[]
+  cluster_evaluations: VikorClusterEvaluation[]
 }
 
 export type SensitivityResult = {
@@ -130,6 +448,10 @@ export type CompanyProfile = {
   }[]
 }
 
+// ---------------------------------------------------------------------------
+// Session helpers
+// ---------------------------------------------------------------------------
+
 export function getCurrentSessionId(): string | null {
   return localStorage.getItem('session_id')
 }
@@ -139,10 +461,25 @@ export function setSessionId(sessionId: string) {
   window.dispatchEvent(new Event('session-updated'))
 }
 
+/**
+ * Drop a session id the backend has rejected. Without this the UI kept
+ * asking the API for a session the server had already forgotten (process
+ * reload, 30-minute inactivity), producing a stream of 404s.
+ */
+export function clearSessionId() {
+  localStorage.removeItem('session_id')
+  window.dispatchEvent(new Event('session-updated'))
+}
+
 export function requireSessionId(): string {
   const sessionId = getCurrentSessionId()
-  if (!sessionId) throw new ApiError('Upload a transaction file to start a pipeline session.', 400)
+  if (!sessionId) throw new ApiError('Unggah file transaksi untuk memulai sesi pipeline.', 400, 'session_expired')
   return sessionId
+}
+
+/** Validate the session server-side and read its pipeline state. */
+export function fetchSessionInfo(sessionId: string): Promise<SessionInfo> {
+  return apiRequest<SessionInfo>(`/api/session/${encodeURIComponent(sessionId)}`)
 }
 
 export function updatePipelineStep(step: string, status: 'pending' | 'active' | 'done' | 'error') {

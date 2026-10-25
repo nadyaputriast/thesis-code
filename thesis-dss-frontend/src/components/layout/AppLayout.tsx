@@ -5,10 +5,10 @@ import {
   BarChart3,
   Check,
   ChevronDown,
-  Clipboard,
   Download,
   History,
   ListOrdered,
+  LoaderCircle,
   LogOut,
   Network,
   Scale,
@@ -31,6 +31,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { UploadWorkflowProvider } from '@/components/layout/UploadWorkflowProvider'
+import { resetTasks, useBusy } from '@/lib/busy'
 
 type PipelineStatus = 'pending' | 'active' | 'done' | 'error'
 
@@ -63,23 +65,23 @@ const defaultPipelineState: PipelineState = {
 }
 
 const pipelineSteps: { key: keyof PipelineState; label: string }[] = [
-  { key: 'upload', label: 'Upload' },
+  { key: 'upload', label: 'Unggah' },
   { key: 'clustering', label: 'Clustering' },
   { key: 'fahp', label: 'FAHP' },
   { key: 'vikor', label: 'VIKOR' },
-  { key: 'sensitivity', label: 'Sensitivity' },
-  { key: 'export', label: 'Export' },
+  { key: 'sensitivity', label: 'Sensitivitas' },
+  { key: 'export', label: 'Ekspor' },
 ]
 
 const navigationItems = [
-  { label: 'Upload', path: '/upload', icon: Upload },
+  { label: 'Unggah', path: '/upload', icon: Upload },
   { label: 'Clustering', path: '/clustering', icon: Network },
-  { label: 'FAHP Weighting', path: '/fahp', icon: Scale },
-  { label: 'VIKOR Ranking', path: '/vikor', icon: ListOrdered },
-  { label: 'Sensitivity', path: '/sensitivity', icon: BarChart3 },
-  { label: 'Export', path: '/export', icon: Download },
-  { label: 'History', path: '/history', icon: History },
-  { label: 'Company Settings', path: '/settings', icon: Settings },
+  { label: 'Pembobotan FAHP', path: '/fahp', icon: Scale },
+  { label: 'Peringkat VIKOR', path: '/vikor', icon: ListOrdered },
+  { label: 'Analisis Sensitivitas', path: '/sensitivity', icon: BarChart3 },
+  { label: 'Ekspor', path: '/export', icon: Download },
+  { label: 'Riwayat', path: '/history', icon: History },
+  { label: 'Pengaturan Perusahaan', path: '/settings', icon: Settings },
 ]
 
 function readStoredUser(): StoredUser | null {
@@ -123,10 +125,15 @@ function getInitials(user: StoredUser | null): string {
 
 function PipelineProgress({ state }: { state: PipelineState }) {
   return (
-    <ol aria-label="Pipeline progress" className="hidden items-center gap-1 lg:flex">
+    <ol aria-label="Progres pipeline" className="hidden items-center gap-1 lg:flex">
       {pipelineSteps.map((step, index) => {
         const status = state[step.key]
-        const statusLabel = status[0].toUpperCase() + status.slice(1)
+        const statusLabel = {
+          pending: 'Menunggu',
+          active: 'Aktif',
+          done: 'Selesai',
+          error: 'Gagal',
+        }[status]
 
         return (
           <li className="flex items-center gap-1" key={step.key}>
@@ -166,7 +173,6 @@ function PipelineProgress({ state }: { state: PipelineState }) {
 
 export default function AppLayout({ pipelineState }: AppLayoutProps) {
   const navigate = useNavigate()
-  const [sessionId, setSessionIdState] = useState(() => window.localStorage.getItem('session_id'))
   const [savedPipelineState, setSavedPipelineState] = useState<Partial<PipelineState>>(() => {
     try {
       return JSON.parse(window.localStorage.getItem('pipeline_status') ?? '{}') as Partial<PipelineState>
@@ -175,13 +181,11 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
     }
   })
   const [user] = useState(readStoredUser)
-  const [copied, setCopied] = useState(false)
-  const [copyError, setCopyError] = useState(false)
+  const { busy, label: busyLabel } = useBusy()
 
   const state = { ...defaultPipelineState, ...savedPipelineState, ...pipelineState }
 
   useEffect(() => {
-    const syncSession = () => setSessionIdState(window.localStorage.getItem('session_id'))
     const syncProgress = () => {
       try {
         setSavedPipelineState(JSON.parse(window.localStorage.getItem('pipeline_status') ?? '{}') as Partial<PipelineState>)
@@ -189,31 +193,15 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
         setSavedPipelineState({})
       }
     }
-    window.addEventListener('session-updated', syncSession)
     window.addEventListener('pipeline-progress', syncProgress)
-    window.addEventListener('storage', syncSession)
     return () => {
-      window.removeEventListener('session-updated', syncSession)
       window.removeEventListener('pipeline-progress', syncProgress)
-      window.removeEventListener('storage', syncSession)
     }
   }, [])
 
-  async function copySessionId() {
-    if (!sessionId) return
-    try {
-      await navigator.clipboard.writeText(sessionId)
-      setCopied(true)
-      setCopyError(false)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
-      setCopyError(true)
-    }
-  }
-
   function signOut() {
-    for (const key of ['token', 'access_token', 'user', 'bank-dss-session', 'session_id']) {
+    resetTasks()
+    for (const key of ['token', 'access_token', 'user', 'bank-dss-session', 'session_id', 'pipeline_status']) {
       window.localStorage.removeItem(key)
     }
     navigate('/login', { replace: true })
@@ -227,37 +215,21 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
             <BarChart3 aria-hidden="true" className="size-5 shrink-0 text-blue-700" />
             <div className="min-w-0 leading-tight">
               <p className="text-sm font-semibold text-slate-900">Bank DSS</p>
-              <p className="text-xs text-slate-500">Marketing Strategy</p>
+              <p className="text-xs text-slate-500">Strategi Pemasaran</p>
             </div>
           </div>
 
           <div className="flex min-w-0 items-center gap-3">
-            <PipelineProgress state={state} />
-
-            {sessionId && (
-              <Tooltip>
-                <TooltipTrigger
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-2 text-xs text-slate-600 outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-700"
-                  type="button"
-                  onClick={copySessionId}
-                >
-                  <span className="font-mono">{sessionId.slice(0, 8)}</span>
-                  {copied ? (
-                    <Check aria-label="Copied" className="size-3.5 text-green-600" />
-                  ) : (
-                    <Clipboard aria-label="Copy session ID" className="size-3.5" />
-                  )}
-                </TooltipTrigger>
-                <TooltipContent>
-                  {copyError
-                    ? 'Unable to copy session ID'
-                    : copied
-                      ? 'Session ID copied'
-                      : 'Session expires in 30 minutes'}
-                </TooltipContent>
-              </Tooltip>
+            {busy && (
+              <span
+                className="flex max-w-56 items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700"
+                role="status"
+              >
+                <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 animate-spin" />
+                <span className="truncate">{busyLabel || 'Memproses…'}</span>
+              </span>
             )}
-
+            <PipelineProgress state={state} />
             <span aria-hidden="true" className="h-6 w-px shrink-0 bg-slate-200" />
             {user?.company_name && (
               <span className="max-w-32 truncate text-sm text-slate-600">
@@ -269,7 +241,7 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
               <DropdownMenuTrigger
                 render={
                   <Button
-                    aria-label="Open user menu"
+                    aria-label="Buka menu pengguna"
                     className="h-auto gap-1 rounded-md p-1"
                     variant="ghost"
                   />
@@ -287,11 +259,14 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
                   className="truncate text-xs font-normal text-slate-500"
                   disabled
                 >
-                  Signed in as {user?.email ?? 'User'}
+                  Masuk sebagai {user?.email ?? 'Pengguna'}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate('/settings')}>
+                <DropdownMenuItem
+                  disabled={busy}
+                  onClick={() => navigate('/settings')}
+                >
                   <Settings aria-hidden="true" />
-                  Company Settings
+                  Pengaturan Perusahaan
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -299,7 +274,7 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
                   onClick={signOut}
                 >
                   <LogOut aria-hidden="true" />
-                  Sign out
+                  Keluar
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -308,17 +283,22 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
 
         <div className="flex min-h-0 flex-1">
           <aside className="hidden w-60 shrink-0 border-r border-slate-200 bg-white py-4 sm:block">
-            <nav aria-label="Main navigation" className="space-y-1 px-2">
+            <nav aria-label="Navigasi utama" className="space-y-1 px-2">
               {navigationItems.map(({ label, path, icon: Icon }) => (
                 <NavLink
+                  aria-disabled={busy}
                   className={({ isActive }) =>
                     `flex h-10 items-center gap-3 border-l-2 px-3 text-sm transition-colors ${
                       isActive
                         ? 'border-blue-600 bg-blue-50 font-medium text-blue-700'
                         : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                    }`
+                    } ${busy ? 'pointer-events-none opacity-50' : ''}`
                   }
                   key={path}
+                  onClick={(event) => {
+                    if (busy) event.preventDefault()
+                  }}
+                  tabIndex={busy ? -1 : undefined}
                   to={path}
                 >
                   <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -328,8 +308,10 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
             </nav>
           </aside>
 
-          <main className="flex-1 overflow-y-auto bg-slate-50 p-6">
-            <Outlet />
+          <main aria-busy={busy} className="flex-1 overflow-y-auto bg-slate-50 p-6">
+            <UploadWorkflowProvider>
+              <Outlet />
+            </UploadWorkflowProvider>
           </main>
         </div>
       </div>

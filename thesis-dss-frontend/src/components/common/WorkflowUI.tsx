@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { InputHTMLAttributes } from 'react'
-import { LoaderCircle } from 'lucide-react'
+import { ChevronDown, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 export function PageHeading({ title, description, children }: {
@@ -24,6 +24,51 @@ export function Panel({ title, children }: { title?: string; children: ReactNode
     <section className="rounded-lg border border-slate-200 bg-white p-5">
       {title && <h2 className="mb-4 text-base font-semibold text-slate-900">{title}</h2>}
       {children}
+    </section>
+  )
+}
+
+/**
+ * Same visual shell as Panel, but the body can be folded away.
+ *
+ * Long analysis reports stack a dozen panels and the reader loses the thread;
+ * defaulting the secondary evidence (preprocessing, model selection, raw
+ * centroids) to collapsed keeps the outcome visible and the evidence one
+ * click away.
+ */
+export function CollapsiblePanel({
+  title,
+  description,
+  defaultOpen = false,
+  children,
+}: {
+  title: string
+  description?: string
+  defaultOpen?: boolean
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white">
+      <button
+        aria-expanded={open}
+        className="flex w-full items-start justify-between gap-4 px-5 py-4 text-left"
+        onClick={() => setOpen((value) => !value)}
+        type="button"
+      >
+        <span>
+          <span className="block text-base font-semibold text-slate-900">{title}</span>
+          {description && (
+            <span className="mt-0.5 block text-xs font-normal text-slate-500">{description}</span>
+          )}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`mt-0.5 size-4 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open && <div className="space-y-4 border-t border-slate-100 px-5 py-4">{children}</div>}
     </section>
   )
 }
@@ -59,7 +104,7 @@ export function DataTable({ headers, rows }: { headers: string[]; rows: ReactNod
             </tr>
           ))}
           {rows.length === 0 && (
-            <tr><td className="px-3 py-6 text-center text-slate-500" colSpan={headers.length}>No data yet.</td></tr>
+            <tr><td className="px-3 py-6 text-center text-slate-500" colSpan={headers.length}>Belum ada data.</td></tr>
           )}
         </tbody>
       </table>
