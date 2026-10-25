@@ -29,20 +29,26 @@ class FAHPService:
          
                 Returns
                 -------
-                list[list[int]], shape (n_criteria, n_criteria)
-                    Diagonal and lower-triangle cells are filled with a placeholder
-                    value of 1. This is NOT a claim that the reciprocal is 1 --
+                list[list[float]], shape (n_criteria, n_criteria)
+                    a_ij = intensity when preferred == "i" (the default), or
+                    1/intensity when preferred == "j". Diagonal and
+                    lower-triangle cells are filled with a placeholder value of
+                    1. This is NOT a claim that the reciprocal is 1 --
                     build_tfn_matrix(..., fill_lower=True) never reads the
-                    diagonal or lower triangle it's handed; it derives the diagonal
-                    as (1,1,1) and the lower triangle as the reciprocal of the
-                    upper triangle itself (see tfn_conversion.py). The placeholder
-                    here exists purely so this is a well-formed n x n structure to
-                    pass into that method's existing signature.
+                    diagonal or lower triangle it's handed; it derives the
+                    diagonal as (1,1,1) and the lower triangle as the reciprocal
+                    of the upper triangle itself (see tfn_conversion.py). The
+                    placeholder here exists purely so this is a well-formed
+                    n x n structure to pass into that method's existing
+                    signature.
                 """
                 
-        matrix = [[1 for _ in range(n_criteria)] for _ in range(n_criteria)]
+        matrix = [[1.0 for _ in range(n_criteria)] for _ in range(n_criteria)]
         for c in comparisons:
-            matrix[c.i][c.j] = c.intensity
+            preferred = getattr(c, "preferred", "i")
+            matrix[c.i][c.j] = (
+                1.0 / float(c.intensity) if preferred == "j" else float(c.intensity)
+            )
         return matrix
         
     @staticmethod
@@ -64,8 +70,8 @@ class FAHPService:
                 f"matrix_format must be 'comparisons' or 'crisp', got {matrix_format!r}."
             )
         
-        # 2. Check Consistency (Saaty CR, column-mean approximation --
-        #    see consistency_check.py's compute_cr() for the exact method)
+        # 2. Check Consistency (Saaty CR via the row geometric mean, Eq 6.7-6.12
+        #    -- see consistency_check.py's compute_cr() for the exact method)
         if matrix_format == "crisp":
             crisp_for_check = np.array(intensity_matrix, dtype=float)
         else:
@@ -127,9 +133,14 @@ class FAHPService:
     
     @staticmethod
     def build_intensity_matrix_from_comparison_dicts(n_criteria: int, comparisons: list) -> list:
-        matrix = [[1 for _ in range(n_criteria)] for _ in range(n_criteria)]
+        matrix = [[1.0 for _ in range(n_criteria)] for _ in range(n_criteria)]
         for c in comparisons:
-            matrix[c["i"]][c["j"]] = c["intensity"]
+            preferred = c.get("preferred", "i")
+            matrix[c["i"]][c["j"]] = (
+                1.0 / float(c["intensity"])
+                if preferred == "j"
+                else float(c["intensity"])
+            )
         return matrix
     
     @staticmethod

@@ -3,7 +3,7 @@ import numpy as np
 from app.core.vikor.sensitivity_metric import evaluate_stability, find_scenario
 from app.core.vikor.euclidean_distance import compute_normalized_euclidean
 from app.core.clustering.normalization import min_max_normalize
-from app.db.session_store import session_store  # ASSUMED API -- see sensitivity_service.py note
+from app.db.session_store import session_store
 
 class VikorService:
     @staticmethod
@@ -79,7 +79,12 @@ class VikorService:
                 "valid_compromise_solutions": base_result["compromise_solutions"],
                 "sensitivity_analysis": {
                     "trs_full_percent": stability_report["trs_full_percent"],
-                    "trs_unique_percent": stability_report["trs_unique_percent"]
+                    "trs_unique_percent": stability_report["trs_unique_percent"],
+                    # TRS is measured against the base VIKOR ranking at
+                    # (v=0.5, beta=0.0), NOT against the beta=0.5 result above.
+                    # Expose the baseline so the UI cannot imply otherwise.
+                    "baseline_v": float(stability_report["baseline_v"]),
+                    "baseline_beta": float(stability_report["baseline_beta"]),
                     # "scenarios": stability_report["scenarios"] # Uncomment if you need the full 121 raw dumps
                 }
             })

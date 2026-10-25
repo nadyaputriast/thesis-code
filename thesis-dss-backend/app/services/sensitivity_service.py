@@ -2,7 +2,7 @@ import numpy as np
 from typing import Optional, List
 
 from app.core.vikor.sensitivity_metric import evaluate_stability
-from app.db.session_store import session_store  # ASSUMED API -- see note below
+from app.db.session_store import session_store
 
 
 class SensitivityService:
@@ -10,9 +10,7 @@ class SensitivityService:
     Orchestrates retrieval/computation of the 121-combination (v, beta)
     sensitivity sweep for the /sensitivity dashboard (routes_sensitivity.py).
 
-    ASSUMED session_store.py interface (not yet verified against your
-    actual implementation -- adjust the two calls below if your real
-    session_store.py uses a different signature):
+    session_store interface used here (app/db/session_store.py):
         session_store.get(session_id: str, key: str) -> Any | None
         session_store.set(session_id: str, key: str, value: Any) -> None
     """
@@ -28,7 +26,7 @@ class SensitivityService:
     ) -> dict:
         """
         Returns the full 121-combination (v, beta) sensitivity sweep for
-        one cluster, reshaped for SensitivityHeatmap.tsx.
+        one cluster, reshaped for the Sensitivity page (SensitivityPage.tsx).
 
         Cache-first: if VikorService already computed and stored the
         stability_report for this session + cluster (see vikor_service.py),
@@ -82,7 +80,7 @@ class SensitivityService:
     def _format_for_heatmap(stability_report: dict) -> dict:
         """
         Reshapes the flat 121-entry scenario list into a v x beta grid so
-        SensitivityHeatmap.tsx can index directly by (v, beta) without
+        SensitivityPage.tsx can index directly by (v, beta) without
         pivoting a flat list client-side.
         """
         scenarios = stability_report["scenarios"]
