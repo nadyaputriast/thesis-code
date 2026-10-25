@@ -9,11 +9,14 @@ expired sessions.
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from app.api.errors import ApiError, api_error_handler
 from app.config import settings
-from app.db.session_store import session_store
+from app.db.session_store import SessionNotFoundError, session_store
+from app.db.staging_store import staging_store
 
 from app.api import routes_upload
 from app.api import routes_fahp
@@ -42,8 +45,12 @@ async def _periodic_session_cleanup(interval_seconds: int = 300):
     while True:
         await asyncio.sleep(interval_seconds)
         purged = session_store.cleanup_expired()
-        if purged:
-            print(f"[session_store] Purged {purged} expired sessions.")
+        staged = staging_store.cleanup_expired()
+        if purged or staged:
+            print(
+                f"[session_store] Purged {purged} expired sessions and "
+                f"{staged} staged uploads."
+            )
 
 
 @asynccontextmanager
@@ -68,6 +75,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_exception_handler(ApiError, api_error_handler)
+
+
+@app.exception_handler(SessionNotFoundError)
+async def session_write_after_expiry_handler(
+    _request: Request, exc: SessionNotFoundError
+) -> JSONResponse:
+    """
+    410 Gone: the request was valid but the session disappeared while it was
+    being processed. Nothing was cached, so the client must re-run the step.
+    """
+    return JSONResponse(
+        status_code=410,
+        content={"detail": str(exc), "code": "session_expired"},
+    )
 
 app.include_router(routes_auth.router)
 app.include_router(routes_company.router)

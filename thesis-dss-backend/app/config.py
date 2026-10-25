@@ -43,6 +43,32 @@ class Settings:
         self.JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "")
         self.JWT_EXPIRE_HOURS: int = int(os.getenv("JWT_EXPIRE_HOURS", "24"))
 
+        # -- Upload / ingestion -------------------------------------------
+        self.MAX_UPLOAD_MB: int = int(os.getenv("MAX_UPLOAD_MB", "50"))
+        self.MAX_UPLOAD_ROWS: int = int(os.getenv("MAX_UPLOAD_ROWS", "500000"))
+        # How long a parsed file waits for the user to confirm column
+        # mapping. Parsing happens once; the upload call reuses the cache.
+        self.UPLOAD_STAGING_TTL_MINUTES: int = int(
+            os.getenv("UPLOAD_STAGING_TTL_MINUTES", "30")
+        )
+        self.UPLOAD_STAGING_MAX_ENTRIES: int = int(
+            os.getenv("UPLOAD_STAGING_MAX_ENTRIES", "8")
+        )
+
+        # -- Clustering ---------------------------------------------------
+        self.CLUSTERING_K_MIN: int = int(os.getenv("CLUSTERING_K_MIN", "3"))
+        self.CLUSTERING_K_MAX: int = int(os.getenv("CLUSTERING_K_MAX", "10"))
+        self.CLUSTERING_N_INIT: int = int(os.getenv("CLUSTERING_N_INIT", "10"))
+        self.CLUSTERING_PARALLEL_MODELS: bool = os.getenv(
+            "CLUSTERING_PARALLEL_MODELS", "true"
+        ).strip().lower() in {"1", "true", "yes", "on"}
+        # Silhouette is O(n^2). Above this many customers it is evaluated
+        # on a deterministic stratified sample (and flagged as such).
+        # Set to 0 to always compute exactly.
+        self.SILHOUETTE_SAMPLE_SIZE: int = int(
+            os.getenv("SILHOUETTE_SAMPLE_SIZE", "10000")
+        )
+
         self._validate()
     
     def _validate(self) -> None:
