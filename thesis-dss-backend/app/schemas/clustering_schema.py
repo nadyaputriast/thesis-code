@@ -1,26 +1,99 @@
 from pydantic import BaseModel, Field
-from typing import List, Dict
+from typing import Any, Dict, List, Optional, Union
+
+
+class HistogramSummary(BaseModel):
+    """Compact distribution payload for the preprocessing charts."""
+    bin_edges: List[float]
+    counts: List[int]
+    mean: float
+    std: float
+    n: int
+
+
+class DateRange(BaseModel):
+    """Cleaned transaction-date span. Dates are ISO `YYYY-MM-DD` strings."""
+    min: Optional[str] = None
+    max: Optional[str] = None
+    span_days: Optional[int] = Field(
+        default=None,
+        description="max - min in days. Zero means every transaction falls on one day.",
+    )
+
+
+class FeatureCorrelation(BaseModel):
+    """
+    Pearson correlation matrix of the raw feature values.
+
+    `matrix[i][j]` is the correlation between `features[i]` and
+    `features[j]`. An entry is None when the correlation is undefined, which
+    happens when a feature is constant (0/0). The UI renders those as "—"
+    instead of pretending the correlation is zero.
+    """
+    features: List[str]
+    matrix: List[List[Optional[float]]]
+
+
+class FeaturePreprocessingTrace(BaseModel):
+    """
+    Per-feature record of the transformation stage, in pipeline order:
+    skewness -> optional log1p -> IQR winsorizing -> z-score.
+    """
+    feature: str
+    skewness_before: float
+    log1p_applied: bool
+    skewness_after: float
+    iqr_lower: Optional[float] = None
+    iqr_upper: Optional[float] = None
+    capped_count: int
+    capped_percent: float
+    mean_before_zscore: float
+    std_before_zscore: float
+    raw_min: float
+    raw_max: float
+    raw_mean: float
+    histogram_before: Optional[HistogramSummary] = None
+    histogram_after: Optional[HistogramSummary] = None
+
+
+class PreprocessingTrace(BaseModel):
+    log_method: str
+    skewness_threshold: float
+    skewness_rule: str
+    iqr_factor: float
+    features: List[FeaturePreprocessingTrace]
 
 
 class CleaningReport(BaseModel):
     """
-    Mirrors the `report` dict returned by
-    app/core/preprocessing/data_cleaning.py's removed_invalid_records(),
-    plus the duplicates count added by ClusteringService.execute_pipeline.
-    Field names must match exactly -- see fahp_schema.py's docstring note
-    on why response_model mismatches fail as an opaque 500, not a 400.
+    Row-drop counts from the cleaning stage.
+
+    `invalid_date` exists because unparseable dates used to escape cleaning
+    and abort the run mid-feature-extraction. They are now dropped and
+    counted here, like every other invalid row.
     """
     missing_required: int = Field(..., description="Rows dropped for a missing customer_id/date/amount.")
-    non_numeric: int = Field(..., description="Rows dropped because amount_field could not be parsed as a number.")
+    invalid_date: int = Field(default=0, description="Rows dropped because the date could not be parsed.")
+    non_numeric: int = Field(..., description="Rows dropped because amount_field was not a finite number.")
     non_positive: int = Field(..., description="Rows dropped because amount_field was <= 0.")
     duplicates: int = Field(
         default=0,
-        description="Duplicate row dropped, keeping the first occurence. Counted after invalid-record removal, before feature extraction."
+        description="Duplicate rows dropped, keeping the first occurrence. Counted after invalid-record removal.",
     )
+    total_rows: int = Field(default=0, description="Rows received from the session (before cleaning).")
+    kept_rows: int = Field(default=0, description="Rows that survived row-level validation.")
+    dropped_rows: int = Field(default=0, description="Rows rejected by row-level validation.")
+    dedupe_key: str = Field(default="all_columns", description="Column used for duplicate detection.")
+
 
 class ElbowPoint(BaseModel):
     k: int = Field(..., description="Number of clusters evaluated.")
     wcss: float = Field(..., description="Within-cluster sum of squares at k.")
+
+
+class KRange(BaseModel):
+    min: int
+    max: int
 
 
 class FeatureSetDetail(BaseModel):
@@ -28,16 +101,20 @@ class FeatureSetDetail(BaseModel):
     One RFM or LRFM candidate's full result, as returned by
     ClusteringService._evaluate_feature_set().
 
-    NOTE on `labels`: this is ONE entry PER CUSTOMER (cluster assignment
-    index), not per cluster. For a large uploaded dataset this array can
-    get long. It's included here because vikor_service.py's cluster-by-
-    cluster loop needs to know which customers belong to which cluster,
-    but if you find the /clustering/compare response getting unwieldy in
-    testing, consider splitting labels out into its own endpoint later --
-    that's a product decision, not something wired up here.
+    NOTE on `labels`: one entry per customer (cluster assignment index),
+    not per cluster. It is required by vikor_service.py and the Excel
+    export, which count customers per cluster.
     """
     optimal_k: int = Field(..., description="k chosen by the elbow-point detector for this feature set.")
     silhouette_score: float = Field(..., description="Mean silhouette score at optimal_k.")
+    silhouette_sampled: bool = Field(
+        default=False,
+        description="True when the silhouette score was estimated on a stratified sample "
+                    "(customer count above SILHOUETTE_SAMPLE_SIZE).",
+    )
+    silhouette_sample_size: Optional[int] = Field(
+        default=None, description="Number of customers used for the silhouette evaluation."
+    )
     wcss: float = Field(..., description="Within-cluster sum of squares at optimal_k.")
     centroids_raw: List[List[float]] = Field(
         ..., description="Cluster centroids, inverse-transformed back to raw business-scale units."
@@ -46,30 +123,81 @@ class FeatureSetDetail(BaseModel):
         ..., description="Cluster assignment (0..k-1) for every customer, in the same order as the "
                           "customer_ids this feature set was built from."
     )
+    cluster_sizes: List[int] = Field(default_factory=list, description="Customer count per cluster.")
     data_min: List[float] = Field(..., description="Global minimums of the raw features.")
     data_max: List[float] = Field(..., description="Global maximums of the raw features.")
+    k_range: KRange = Field(default_factory=lambda: KRange(min=3, max=10))
     elbow_curve: List[ElbowPoint] = Field(default_factory=list)
+    preprocessing_trace: PreprocessingTrace
+    feature_correlation: Optional[FeatureCorrelation] = Field(
+        default=None,
+        description="Pearson correlation of the raw feature values. Optional so cached "
+                    "results produced before this field existed still validate.",
+    )
 
 
 class FeaturePreview(BaseModel):
+    customer_id: Optional[str] = None
     rfm: List[float]
     lrfm: List[float]
+
+
+class StageMetric(BaseModel):
+    label: str
+    value: Any
+
+
+class StageReport(BaseModel):
+    """
+    One preprocessing stage, described generically so the UI does not need
+    a bespoke component per step.
+    """
+    key: str
+    title: str
+    applied: bool
+    summary: str
+    rows_before: Optional[int] = None
+    rows_after: Optional[int] = None
+    metrics: List[StageMetric] = Field(default_factory=list)
+    models: Optional[Dict[str, Any]] = None
 
 
 class PreprocessingSummary(BaseModel):
     input_transaction_count: int
     valid_transaction_count: int
+    duplicate_transaction_count: int = 0
     unique_transaction_count: int
+    transaction_count_after_deduplication: int
     customer_count: int
+    reference_date: Optional[str] = Field(
+        default=None,
+        description="Anchor date for Recency, i.e. the latest transaction date in the file.",
+    )
+    reference_date_source: Optional[str] = Field(
+        default=None, description="'explicit' or 'latest transaction in the file'."
+    )
+    date_range: Optional[DateRange] = Field(
+        default=None,
+        description="Min/max transaction dates after cleaning. Optional for cached results.",
+    )
+    reduction: Dict[str, Union[int, float]] = Field(
+        default_factory=dict,
+        description="Counts of rows/features at each stage of the pipeline.",
+    )
     feature_preview: List[FeaturePreview] = Field(default_factory=list)
+    stages: List[StageReport] = Field(default_factory=list)
+    timings: Dict[str, float] = Field(
+        default_factory=dict,
+        description="Server-side wall-clock milliseconds per pipeline stage.",
+    )
 
 
 class ClusteringResponse(BaseModel):
     """
-    Returned by POST /api/clustering/compare.
+    Returned by POST /api/clustering/compare and GET /api/clustering/result.
 
     Field names here must match the keys returned by
-    ClusteringService.execute_pipeline() exactly (app/services/clustering_service.py).
+    ClusteringService.execute_pipeline() exactly.
     """
     status: str = Field(default="success")
     cleaning_report: CleaningReport = Field(..., description="Row-drop counts from pre-clustering data cleaning.")
@@ -79,8 +207,7 @@ class ClusteringResponse(BaseModel):
     winning_silhouette_score: float = Field(..., description="Silhouette score of the winning feature set.")
     centroids_raw: List[List[float]] = Field(
         ..., description="Centroids of the WINNING feature set only, in raw business-scale units "
-                          "(this is a duplicate of rfm_details/lrfm_details' matching centroids_raw, "
-                          "surfaced at the top level since vikor_service.py consumes exactly this)."
+                          "(consumed by vikor_service.py)."
     )
     data_min: List[float] = Field(..., description="Global minimums for the winning model.")
     data_max: List[float] = Field(..., description="Global maximums for the winning model.")

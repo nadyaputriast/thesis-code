@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import List, Optional, Dict
+from typing import List, Literal, Optional, Dict
 
 def _validate_pairwise_comparisons_complete(n: int, comparisons: list, context: str) -> None:
     expected_count = n * (n - 1) // 2
@@ -37,7 +37,18 @@ class PairwiseComparison(BaseModel):
     j: int = Field(..., ge=0, description="Index of the second criterion (0-based).")
     intensity: int = Field(
         ..., ge=1, le=9,
-        description="Saaty 1-9 scale: how much more importand criterion i is than criterion j. 1 = equally important, 9 = extremely more important."
+        description="Saaty 1-9 scale: how much more important the preferred criterion is than the other one. 1 = equally important, 9 = extremely more important."
+    )
+    preferred: Literal["i", "j"] = Field(
+        default="i",
+        description=(
+            "Which side the intensity favours. 'i' (default) means criterion i "
+            "is `intensity` times more important than criterion j, so a_ij = "
+            "intensity. 'j' means j is `intensity` times more important than i, "
+            "so a_ij = 1/intensity. Without this, a form that enforces i < j "
+            "could never express the 1/3, 1/5, 1/7 judgments that pairwise "
+            "matrices are full of."
+        ),
     )
     
     @field_validator('j')
@@ -57,7 +68,16 @@ class FAHPRequest(BaseModel):
     """
     The incoming request containing the expert's pairwise comparison matrix.
     """
-    n_criteria: int = Field(..., ge=2, description="Number of criteria/subcriteria being compared(n).")
+    n_criteria: int = Field(
+        ...,
+        ge=2,
+        le=10,
+        description=(
+            "Number of criteria/subcriteria being compared (n). Capped at 10 "
+            "because the Saaty random-index table only defines RI for n <= 10; "
+            "beyond that CR is undefined and the request must be split."
+        ),
+    )
     criteria_labels: Optional[List[str]] = Field(
         default=None,
         description="Optional display names for the criteria, in index order (labels[0] = criterion 0, etc). Length must equal n_criteria if provided."
@@ -92,6 +112,14 @@ class FAHPWeightResult(BaseModel):
     """
     rank: int
     label: str
+    criteria_index: int = Field(
+        ...,
+        description=(
+            "0-based index of this criterion in the submitted criteria order. "
+            "The list itself is sorted by normalized weight descending, so this "
+            "field is the only safe way to map a weight back to its input row."
+        ),
+    )
     wL: float
     wM: float
     wU: float
@@ -148,6 +176,17 @@ class CriteriaNode(BaseModel):
                     f"Leaf node '{self.label}' (no children) must not supply 'matrix' or 'comparisons' -- there is nothing to compare."
                 )
             return self
+
+        if n_children == 1:
+            raise ValueError(
+                f"Node '{self.label}' has only one child. A hierarchy level needs at least two criteria; add another child or make this node a leaf."
+            )
+
+        if n_children > 10:
+            raise ValueError(
+                f"Node '{self.label}' has {n_children} children. The Saaty RI table "
+                "only defines RI for n <= 10; split this level into subcriteria."
+            )
         
         if has_matrix and has_comparisons:
             raise ValueError(
