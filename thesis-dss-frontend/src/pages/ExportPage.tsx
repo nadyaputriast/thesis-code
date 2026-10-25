@@ -26,11 +26,11 @@ export default function ExportPage() {
     setError('')
     try {
       const blob = await apiDownload(`/api/export/${format}?session_id=${encodeURIComponent(sessionId)}`)
-      downloadBlob(blob, `thesis-dss-export-${sessionId}.${format === 'excel' ? 'xlsx' : 'json'}`)
+      downloadBlob(blob, `bank-dss-results.${format === 'excel' ? 'xlsx' : 'json'}`)
       updatePipelineStep('export', 'done')
     } catch (downloadError) {
       updatePipelineStep('export', 'error')
-      setError(downloadError instanceof Error ? downloadError.message : 'Export failed.')
+      setError(downloadError instanceof Error ? downloadError.message : 'Ekspor gagal.')
     } finally {
       setBusy('')
     }
@@ -47,7 +47,7 @@ export default function ExportPage() {
       const data = await apiRequest<SaveResult>(`/api/analysis/save?${query}`, { method: 'POST' })
       setSaved(data)
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Unable to save analysis.')
+      setError(saveError instanceof Error ? saveError.message : 'Analisis tidak dapat disimpan.')
     } finally {
       setBusy('')
     }
@@ -55,26 +55,26 @@ export default function ExportPage() {
 
   return (
     <>
-      <PageHeading title="Export and save" description="Download a report or save the completed analysis to your company history." />
-      {!sessionId && <ErrorNotice message="Upload data and complete the pipeline before exporting or saving." />}
+      <PageHeading title="Ekspor dan simpan" description="Unduh laporan atau simpan analisis yang sudah selesai ke riwayat perusahaan Anda." />
+      {!sessionId && <ErrorNotice message="Unggah data dan selesaikan pipeline sebelum mengekspor atau menyimpan." />}
       {error && <ErrorNotice message={error} />}
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Download results">
-          <p className="mb-4 text-sm text-slate-600">Exports include the full pipeline results for this session. Complete clustering, FAHP, and VIKOR first.</p>
+        <Panel title="Unduh hasil">
+          <p className="mb-4 text-sm text-slate-600">Ekspor berisi seluruh hasil pipeline untuk sesi ini. Selesaikan clustering, FAHP, dan VIKOR terlebih dahulu.</p>
           <div className="flex flex-wrap gap-3">
             <button className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50" disabled={!sessionId || Boolean(busy)} onClick={() => download('excel')} type="button">
-              {busy === 'excel' ? 'Preparing Excel…' : 'Download Excel'}
+              {busy === 'excel' ? 'Menyiapkan Excel…' : 'Unduh Excel'}
             </button>
             <button className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50" disabled={!sessionId || Boolean(busy)} onClick={() => download('json')} type="button">
-              {busy === 'json' ? 'Preparing JSON…' : 'Download JSON'}
+              {busy === 'json' ? 'Menyiapkan JSON…' : 'Unduh JSON'}
             </button>
           </div>
         </Panel>
-        <Panel title="Save to analysis history">
+        <Panel title="Simpan ke riwayat analisis">
           <form className="space-y-4" onSubmit={saveAnalysis}>
-            <Field label="Notes (optional)" onChange={(event) => setNotes(event.target.value)} placeholder="Describe this analysis run" value={notes} />
+            <Field label="Catatan (opsional)" onChange={(event) => setNotes(event.target.value)} placeholder="Jelaskan proses analisis ini" value={notes} />
             <button className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50" disabled={!sessionId || Boolean(busy)} type="submit">
-              {busy === 'save' ? 'Saving…' : 'Save analysis'}
+              {busy === 'save' ? 'Menyimpan…' : 'Simpan analisis'}
             </button>
           </form>
           {saved && <p className="mt-3 rounded-md bg-green-50 p-3 text-sm text-green-800">{saved.message}</p>}

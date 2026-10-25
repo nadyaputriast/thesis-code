@@ -1,97 +1,565 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { apiRequest, resetPipelineProgress, setSessionId, updatePipelineStep, type UploadResult } from '@/lib/api'
-import { ErrorNotice, Field, PageHeading, Panel, SubmitButton, DataTable } from '@/components/common/WorkflowUI'
+import { LoaderCircle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  ApiError,
+  apiRequest,
+  resetPipelineProgress,
+  setSessionId,
+  updatePipelineStep,
+  type ColumnProfile,
+  type UploadInspectResult,
+  type UploadResult,
+} from '@/lib/api'
+import { DataTable, ErrorNotice, PageHeading, Panel } from '@/components/common/WorkflowUI'
+import { useUploadWorkflow } from '@/components/layout/uploadWorkflow'
+import { beginTask } from '@/lib/busy'
+
+type UiError = { message: string; code: string | null }
+
+function toUiError(error: unknown): UiError {
+  if (error instanceof ApiError) return { message: error.message, code: error.code }
+  if (error instanceof Error) return { message: error.message, code: null }
+  return { message: 'Terjadi kesalahan tak terduga. Coba lagi.', code: null }
+}
+
+function formatInt(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return value.toLocaleString('id-ID')
+}
+
+/** parse_rate / valid_rate arrive as 0..1, already-normalised fractions. */
+function formatRate(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  if (value >= 0.9995) return '100%'
+  return `${(value * 100).toFixed(1)}%`
+}
+
+/** ColumnProfile.null_percent is already 0..100. */
+function formatNullPercent(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value) || value === 0) return '—'
+  return `${value.toFixed(1)}%`
+}
+
+const ROLE_LABELS = {
+  customerIdField: 'ID Pelanggan',
+  dateField: 'Tanggal transaksi',
+  amountField: 'Jumlah',
+  transactionIdField: 'ID Transaksi',
+} as const
+
+const LOOKS_LIKE_LABELS: Record<ColumnProfile['looks_like'], string> = {
+  date: 'tanggal',
+  number: 'angka',
+  text: 'teks',
+}
+
+function ColumnSelect({
+  label,
+  columns,
+  profiles,
+  value,
+  onChange,
+  hint,
+}: {
+  label: string
+  columns: string[]
+  profiles: ColumnProfile[]
+  value: string
+  onChange: (value: string) => void
+  hint: string
+}) {
+  const profile = profiles.find((item) => item.name === value)
+
+  return (
+    <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+      <span>{label}</span>
+      <select
+        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+        onChange={(event) => onChange(event.target.value)}
+        value={value}
+      >
+        <option value="">Pilih kolom</option>
+        {columns.map((column) => (
+          <option key={column} value={column}>{column}</option>
+        ))}
+      </select>
+      <span className="block text-xs font-normal leading-5 text-slate-500">
+        {value && !profile ? 'Kolom ini tidak ada di file yang dibaca. Baca ulang file.' : hint}
+        {profile && (
+          <>
+            {' '}
+            · {LOOKS_LIKE_LABELS[profile.looks_like]}, {formatInt(profile.unique)} unik,{' '}
+            {formatRate(profile.parse_rate)} dapat diurai
+            {profile.null_percent > 0 ? `, ${formatNullPercent(profile.null_percent)} kosong` : ''}
+          </>
+        )}
+      </span>
+    </label>
+  )
+}
+
+function Warnings({ items }: { items: string[] }) {
+  if (items.length === 0) return null
+
+  return (
+    <ul className="space-y-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      {items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  )
+}
 
 export default function UploadPage() {
   const navigate = useNavigate()
-  const [file, setFile] = useState<File | null>(null)
-  const [customerIdField, setCustomerIdField] = useState('Customer ID')
-  const [dateField, setDateField] = useState('Transaction Date')
-  const [amountField, setAmountField] = useState('Transaction Amount')
-  const [transactionIdField, setTransactionIdField] = useState('')
-  const [result, setResult] = useState<UploadResult | null>(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [workflow, setWorkflow] = useUploadWorkflow()
+  const {
+    file,
+    inspect,
+    result,
+    customerIdField,
+    dateField,
+    amountField,
+    transactionIdField,
+    dateFormat,
+  } = workflow
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!file) {
-      setError('Choose a CSV or Excel transaction file.')
-      return
-    }
-    setBusy(true)
-    setError('')
-    updatePipelineStep('upload', 'active')
+  const [error, setError] = useState<UiError | null>(null)
+  const [inspectBusy, setInspectBusy] = useState(false)
+  const [uploadBusy, setUploadBusy] = useState(false)
+
+  // Monotonic token: selecting file B while file A is still parsing must not
+  // let A's response overwrite B's mapping.
+  const inspectToken = useRef(0)
+  /** staging_id already consumed by a successful POST /api/upload. */
+  const consumedStaging = useRef<string | null>(null)
+
+  async function inspectFile(selected: File): Promise<UploadInspectResult> {
+    const body = new FormData()
+    body.set('file', selected)
+    return apiRequest<UploadInspectResult>('/api/upload/inspect', { method: 'POST', body })
+  }
+
+  async function runInspect(selected: File) {
+    const token = ++inspectToken.current
+    setInspectBusy(true)
+    setError(null)
+    const release = beginTask('Membaca file yang diunggah…')
+
     try {
-      const body = new FormData()
-      body.set('file', file)
-      body.set('customer_id_field', customerIdField.trim())
-      body.set('date_field', dateField.trim())
-      body.set('amount_field', amountField.trim())
-      if (transactionIdField.trim()) body.set('transaction_id_field', transactionIdField.trim())
-      const uploaded = await apiRequest<UploadResult>('/api/upload', { method: 'POST', body })
-      setSessionId(uploaded.session_id)
-      for (const key of ['clustering-result', 'fahp-result', 'vikor-result']) {
-        localStorage.removeItem(key)
-      }
-      resetPipelineProgress()
-      updatePipelineStep('upload', 'done')
-      setResult(uploaded)
-    } catch (submitError) {
-      updatePipelineStep('upload', 'error')
-      setError(submitError instanceof Error ? submitError.message : 'Upload failed.')
+      const parsed = await inspectFile(selected)
+      if (token !== inspectToken.current) return
+
+      const suggestion = parsed.suggested_mapping
+      setWorkflow((current) => ({
+        ...current,
+        file: selected,
+        inspect: parsed,
+        result: null,
+        customerIdField: suggestion.customer_id_field ?? '',
+        dateField: suggestion.date_field ?? '',
+        amountField: suggestion.amount_field ?? '',
+        transactionIdField: suggestion.transaction_id_field ?? '',
+        // An ambiguous file (both DD/MM and MM/DD parse) must not lock in the
+        // server's guess silently; leave it on auto and let the user decide.
+        dateFormat:
+          parsed.date_format_detected && !parsed.date_format_ambiguous
+            ? parsed.date_format_detected
+            : 'auto',
+      }))
+    } catch (inspectError: unknown) {
+      if (token !== inspectToken.current) return
+      setError(toUiError(inspectError))
+      setWorkflow((current) => ({ ...current, file: selected, inspect: null, result: null }))
     } finally {
-      setBusy(false)
+      release()
+      if (token === inspectToken.current) setInspectBusy(false)
     }
   }
 
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const selected = event.target.files?.[0] ?? null
+    // Allows re-selecting the same file, which does not fire `change` otherwise.
+    event.target.value = ''
+
+    inspectToken.current += 1
+    setError(null)
+    setWorkflow({
+      file: selected,
+      inspect: null,
+      result: null,
+      customerIdField: '',
+      dateField: '',
+      amountField: '',
+      transactionIdField: '',
+      dateFormat: 'auto',
+    })
+
+    if (selected) void runInspect(selected)
+  }
+
+  async function createSession(stagingId: string): Promise<UploadResult> {
+    const body = new FormData()
+    body.set('staging_id', stagingId)
+    body.set('customer_id_field', customerIdField)
+    body.set('date_field', dateField)
+    body.set('amount_field', amountField)
+    if (transactionIdField) body.set('transaction_id_field', transactionIdField)
+    body.set('date_format', dateFormat || 'auto')
+
+    return apiRequest<UploadResult>('/api/upload', { method: 'POST', body })
+  }
+
+  /**
+   * POST /api/upload consumes the staged parse, so a second submit (for
+   * example after changing the date format) must parse the file again. The
+   * File object is still in memory, so this costs one round trip, not a
+   * re-selection.
+   */
+  async function reparse(): Promise<UploadInspectResult> {
+    if (!file) throw new Error('Pilih file transaksi terlebih dahulu.')
+    const refreshed = await inspectFile(file)
+    setWorkflow((current) => ({ ...current, inspect: refreshed }))
+    return refreshed
+  }
+
+  function acceptUpload(uploaded: UploadResult, stagingId: string) {
+    consumedStaging.current = stagingId
+    setSessionId(uploaded.session_id)
+    setWorkflow((current) => ({ ...current, result: uploaded }))
+
+    // A new dataset invalidates every downstream artefact. Those live in the
+    // server-side session; on the client only the progress badges survive.
+    resetPipelineProgress()
+    updatePipelineStep('upload', 'done')
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (!file || !inspect) {
+      setError({ message: 'Pilih file transaksi terlebih dahulu.', code: 'file_required' })
+      return
+    }
+
+    const mapped = [customerIdField, dateField, amountField]
+    if (mapped.some((column) => !column)) {
+      setError({
+        message: 'ID pelanggan, tanggal transaksi, dan jumlah transaksi semuanya memerlukan kolom.',
+        code: 'invalid_mapping',
+      })
+      return
+    }
+    if (new Set(mapped).size !== 3) {
+      setError({
+        message: 'ID pelanggan, tanggal transaksi, dan jumlah transaksi harus berupa tiga kolom yang berbeda.',
+        code: 'invalid_mapping',
+      })
+      return
+    }
+    if (transactionIdField && mapped.includes(transactionIdField)) {
+      setError({
+        message: 'Kolom ID transaksi harus berbeda dari tiga kolom wajib.',
+        code: 'invalid_mapping',
+      })
+      return
+    }
+    if (mapped.some((column) => !inspect.columns.includes(column))) {
+      setError({
+        message: 'Salah satu kolom yang dipilih tidak ada di file yang dibaca. Baca ulang file.',
+        code: 'invalid_mapping',
+      })
+      return
+    }
+
+    setUploadBusy(true)
+    setError(null)
+    updatePipelineStep('upload', 'active')
+    const release = beginTask('Mengunggah dan menyiapkan file…')
+
+    try {
+      let staged = inspect
+      if (consumedStaging.current === staged.staging_id) staged = await reparse()
+      acceptUpload(await createSession(staged.staging_id), staged.staging_id)
+    } catch (submitError: unknown) {
+      const uiError = toUiError(submitError)
+
+      // The staged parse has a TTL and is consumed once used. The File is
+      // still in memory, so re-inspecting and retrying once is invisible to
+      // the user.
+      if (uiError.code === 'staging_expired' || uiError.code === 'staging_evicted') {
+        try {
+          const refreshed = await reparse()
+          acceptUpload(await createSession(refreshed.staging_id), refreshed.staging_id)
+          return
+        } catch (retryError: unknown) {
+          updatePipelineStep('upload', 'error')
+          setError(toUiError(retryError))
+          setWorkflow((current) => ({ ...current, inspect: null }))
+          return
+        }
+      }
+
+      updatePipelineStep('upload', 'error')
+      setError(uiError)
+    } finally {
+      release()
+      setUploadBusy(false)
+    }
+  }
+
+  const profiles = inspect?.column_profiles ?? []
+  const usedAs = (column: string): string =>
+    (Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[])
+      .filter((key) => workflow[key] === column)
+      .map((key) => ROLE_LABELS[key])
+      .join(', ')
+
+  const busy = inspectBusy || uploadBusy
+
   return (
     <>
-      <PageHeading title="Upload transactions" description="Start a new analysis session with a transaction CSV or Excel file. Maximum file size: 50 MB." />
-      {error && <ErrorNotice message={error} />}
-      <Panel title="File and column mapping">
+      <PageHeading
+        title="Unggah transaksi"
+        description="File dibaca sekali, diprofilkan, lalu disiapkan. Pembersihan dan transformasi dijalankan nanti di dalam clustering agar laporan dapat direproduksi."
+      />
+
+      {error && <ErrorNotice message={error.message} />}
+
+      <Panel title="1 · Pilih file transaksi">
         <form className="space-y-4" onSubmit={submit}>
           <label className="block space-y-1.5 text-sm font-medium text-slate-700">
-            Transaction file
+            <span>Ekspor CSV atau Excel (satu baris per transaksi)</span>
             <input
               accept=".csv,.xlsx,.xls"
               className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-medium"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              required
+              disabled={uploadBusy}
+              onChange={handleFileChange}
               type="file"
             />
           </label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Customer ID column" onChange={(event) => setCustomerIdField(event.target.value)} required value={customerIdField} />
-            <Field label="Transaction date column" onChange={(event) => setDateField(event.target.value)} required value={dateField} />
-            <Field label="Transaction amount column" onChange={(event) => setAmountField(event.target.value)} required value={amountField} />
-            <Field label="Transaction ID column (optional)" onChange={(event) => setTransactionIdField(event.target.value)} value={transactionIdField} />
-          </div>
-          <p className="text-xs text-slate-500">Enter the column headers exactly as they appear in your file. A minimum of 10 customers is needed for clustering.</p>
-          <SubmitButton busy={busy}>Upload and preview</SubmitButton>
+
+          {file && (
+            <p className="text-xs text-slate-500">
+              Dipilih: <span className="font-medium text-slate-700">{file.name}</span>{' '}
+              ({(file.size / 1024).toFixed(0)} KB)
+              {inspectBusy && ' · membaca…'}
+            </p>
+          )}
+
+          {inspectBusy && (
+            <p className="flex items-center gap-2 text-sm text-slate-600">
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              Membaca file, memprofilkan kolom, dan mendeteksi format tanggal…
+            </p>
+          )}
+
+          {inspect && (
+            <>
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                <span className="font-medium">{inspect.filename}</span>: {formatInt(inspect.n_rows)} baris,{' '}
+                {formatInt(inspect.n_columns)} kolom. Kolom wajib sudah dipilih otomatis di bawah.
+              </div>
+
+              <Warnings items={inspect.warnings} />
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <ColumnSelect
+                  columns={inspect.columns}
+                  hint="Mengidentifikasi pelanggan pemilik setiap transaksi."
+                  label="Kolom ID pelanggan"
+                  onChange={(value) => setWorkflow((current) => ({ ...current, customerIdField: value }))}
+                  profiles={profiles}
+                  value={customerIdField}
+                />
+                <ColumnSelect
+                  columns={inspect.columns}
+                  hint="Digunakan untuk Recency dan Length. Tanggal tidak valid dibuang saat pembersihan, bukan di sini."
+                  label="Kolom tanggal transaksi"
+                  onChange={(value) =>
+                    setWorkflow((current) => ({
+                      ...current,
+                      dateField: value,
+                      // A detected format is only valid for the detected column.
+                      dateFormat: 'auto',
+                    }))
+                  }
+                  profiles={profiles}
+                  value={dateField}
+                />
+                <ColumnSelect
+                  columns={inspect.columns}
+                  hint="Harus positif; baris bernilai nol, negatif, dan non-numerik dibuang saat pembersihan."
+                  label="Kolom jumlah transaksi"
+                  onChange={(value) => setWorkflow((current) => ({ ...current, amountField: value }))}
+                  profiles={profiles}
+                  value={amountField}
+                />
+                <ColumnSelect
+                  columns={inspect.columns}
+                  hint="Opsional. Tanpa kolom ini, duplikat dideteksi dengan membandingkan seluruh baris."
+                  label="Kolom ID transaksi (opsional)"
+                  onChange={(value) => setWorkflow((current) => ({ ...current, transactionIdField: value }))}
+                  profiles={profiles}
+                  value={transactionIdField}
+                />
+              </div>
+
+              <label className="block max-w-md space-y-1.5 text-sm font-medium text-slate-700">
+                <span>Format tanggal</span>
+                <select
+                  className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                  onChange={(event) => setWorkflow((current) => ({ ...current, dateFormat: event.target.value }))}
+                  value={dateFormat}
+                >
+                  {inspect.supported_date_formats.map((format) => (
+                    <option key={format} value={format}>
+                      {format === 'auto' ? 'Deteksi otomatis (ISO dahulu, lalu DD/MM/YYYY)' : format}
+                    </option>
+                  ))}
+                </select>
+                <span className="block text-xs font-normal leading-5 text-slate-500">
+                  {inspect.date_format_detected
+                    ? `Terdeteksi dari file: ${inspect.date_format_detected}.`
+                    : 'Tidak ada format yang dapat dideteksi dari sampel; deteksi otomatis tetap akan mencoba semua pola yang didukung.'}
+                </span>
+              </label>
+
+              {inspect.date_format_ambiguous && (
+                <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <p className="font-medium">Hari dan bulan tidak dapat dibedakan pada file ini.</p>
+                  <p className="mt-1">
+                    Setiap nilai sampel dapat diurai sebagai <code>DD/MM/YYYY</code> maupun{' '}
+                    <code>MM/DD/YYYY</code> (semua hari bernilai 12 atau kurang). Deteksi otomatis
+                    mengasumsikan <code>DD/MM/YYYY</code>, misalnya <code>03/04/2024</code> = 3 April.
+                    Jika ekspor Anda memakai format AS, pilih <code>MM/DD/YYYY</code> secara eksplisit —
+                    baris yang gagal diurai akan dihitung sebagai tanggal tidak valid di laporan
+                    pembersihan.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  className="bg-blue-700 text-white hover:bg-blue-800"
+                  disabled={busy}
+                  type="submit"
+                >
+                  {uploadBusy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
+                  {uploadBusy ? 'Membangun dataset analisis…' : 'Bangun dataset analisis'}
+                </Button>
+                <span className="text-xs text-slate-500">
+                  Minimal 10 pelanggan berbeda harus bertahan setelah pembersihan. Ukuran file dan
+                  jumlah baris maksimum diberlakukan oleh server.
+                </span>
+              </div>
+            </>
+          )}
         </form>
       </Panel>
 
-      {result && (
+      {inspect && (
         <div className="mt-5 space-y-5">
-          <Panel title="Upload summary">
-            <dl className="grid gap-4 sm:grid-cols-3">
-              <div><dt className="text-xs text-slate-500">Rows</dt><dd className="font-mono text-lg">{result.n_rows}</dd></div>
-              <div><dt className="text-xs text-slate-500">Columns</dt><dd className="font-mono text-lg">{result.n_columns}</dd></div>
-              <div><dt className="text-xs text-slate-500">Session ID</dt><dd className="truncate font-mono text-sm">{result.session_id}</dd></div>
-            </dl>
-            <p className="mt-3 text-xs text-slate-500">Columns found: {result.columns.join(', ')}</p>
-          </Panel>
-          <Panel title="Data preview">
+          <Panel title="Kualitas kolom">
+            <p className="mb-3 text-sm text-slate-500">
+              Diambil dari baris-baris awal file. &ldquo;Dapat diurai&rdquo; adalah banyaknya nilai yang
+              sesuai dengan tipe terdeteksi — jumlah baris yang benar-benar dibuang muncul di laporan
+              pembersihan setelah clustering dijalankan.
+            </p>
             <DataTable
-              headers={result.columns}
-              rows={result.preview.map((row) => result.columns.map((column) => String(row[column] ?? '')))}
+              headers={['Kolom', 'Tipe', 'Dapat diurai', 'Kosong', 'Unik', 'Digunakan sebagai', 'Contoh nilai']}
+              rows={profiles.map((profile) => [
+                profile.name,
+                `${LOOKS_LIKE_LABELS[profile.looks_like]} (${profile.dtype})`,
+                formatRate(profile.parse_rate),
+                formatNullPercent(profile.null_percent),
+                formatInt(profile.unique),
+                usedAs(profile.name) || '—',
+                profile.sample_values.join(' · ') || '—',
+              ])}
             />
           </Panel>
-          <button className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800" onClick={() => navigate('/clustering')} type="button">
-            Continue to clustering
-          </button>
+
+          <Panel title="Pratinjau file (baris pertama)">
+            <DataTable
+              headers={inspect.columns}
+              rows={inspect.preview.map((row) =>
+                inspect.columns.map((column) => String(row[column] ?? '')),
+              )}
+            />
+          </Panel>
+        </div>
+      )}
+
+      {result && (
+        <div className="mt-5 space-y-5">
+          <Panel title="Sesi siap">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { label: 'Baris dalam file', value: formatInt(result.n_rows) },
+                { label: 'Kolom', value: formatInt(result.n_columns) },
+                {
+                  label: 'Tanggal dapat diurai',
+                  value: formatRate(result.quality.date_parse_rate),
+                },
+                {
+                  label: 'Jumlah valid',
+                  value: formatRate(result.quality.amount_valid_rate),
+                },
+              ].map((metric) => (
+                <div className="rounded-lg border border-slate-200 bg-white p-4" key={metric.label}>
+                  <p className="text-xs font-medium text-slate-500">{metric.label}</p>
+                  <p className="mt-2 text-xl font-semibold text-slate-900">{metric.value}</p>
+                </div>
+              ))}
+            </div>
+
+            <dl className="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Kolom yang dipetakan</dt>
+                <dd>
+                  ID pelanggan <code>{String(result.field_mapping.customer_id_field ?? '—')}</code>, tanggal{' '}
+                  <code>{String(result.field_mapping.date_field ?? '—')}</code>, jumlah{' '}
+                  <code>{String(result.field_mapping.amount_field ?? '—')}</code>
+                  {result.field_mapping.transaction_id_field
+                    ? `, ID transaksi ${String(result.field_mapping.transaction_id_field)}`
+                    : ' (tanpa ID transaksi: deteksi duplikat seluruh baris)'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Format tanggal dan retensi</dt>
+                <dd>
+                  <code>{String(result.field_mapping.date_format ?? 'auto')}</code> ·{' '}
+                  {formatInt(result.quality.distinct_customers_in_sample)} pelanggan dalam sampel{' '}
+                  {formatInt(result.quality.sample_rows)} baris · {result.quality.kept_columns.length} kolom
+                  dipertahankan untuk pembersihan
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-4">
+              <Warnings items={result.warnings} />
+            </div>
+
+            <button
+              className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+              onClick={() => navigate('/clustering')}
+              type="button"
+            >
+              Lanjut ke clustering
+            </button>
+          </Panel>
+
+          <Panel title="Pratinjau data yang dipertahankan">
+            <DataTable
+              headers={result.columns}
+              rows={result.preview.map((row) =>
+                result.columns.map((column) => String(row[column] ?? '')),
+              )}
+            />
+          </Panel>
         </div>
       )}
     </>

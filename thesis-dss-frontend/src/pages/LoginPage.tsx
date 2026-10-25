@@ -91,7 +91,7 @@ async function getResponseError(response: Response): Promise<string> {
       if (messages.length > 0) return messages.join(' ')
     }
   }
-  return `Request failed (${response.status}). Please try again.`
+  return `Permintaan gagal (${response.status}). Coba lagi.`
 }
 
 export default function LoginPage({ onLogin }: LoginPageProps) {
@@ -131,7 +131,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       setCopyError(null)
       window.setTimeout(() => setJoinCodeCopied(false), 2000)
     } catch {
-      setCopyError('Unable to copy the code. Please select and copy it manually.')
+      setCopyError('Kode tidak dapat disalin. Pilih dan salin secara manual.')
     }
   }
 
@@ -164,33 +164,48 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
 
       if (!response.ok) {
         const responseError = await getResponseError(response)
-        if (
-          isRegistering &&
-          response.status === 400 &&
-          /personal email providers/i.test(responseError)
-        ) {
-          setFieldErrors({ email: responseError })
-        } else if (
-          isRegistering &&
-          response.status === 400 &&
-          /email is already registered/i.test(responseError)
-        ) {
-          setFieldErrors({ email: 'Email is already registered.' })
-        } else if (isRegistering && response.status === 400 && /invalid join code/i.test(responseError)) {
-          setFieldErrors({ joinCode: 'Invalid join code.' })
+        if (isRegistering && response.status === 400) {
+          if (/personal email providers/i.test(responseError)) {
+            setFieldErrors({
+              email:
+                'Email pribadi (gmail, yahoo, dll.) tidak dapat digunakan untuk membuat perusahaan. Daftarlah dengan email perusahaan Anda.',
+            })
+          } else if (/is already registered/i.test(responseError)) {
+            setFieldErrors({ email: 'Email sudah terdaftar.' })
+          } else if (/invalid join code/i.test(responseError)) {
+            setFieldErrors({ joinCode: 'Kode bergabung tidak valid.' })
+          } else if (/password must be at least/i.test(responseError)) {
+            setError('Kata sandi minimal 6 karakter.')
+          } else if (/invalid email address/i.test(responseError)) {
+            setFieldErrors({ email: 'Alamat email tidak valid.' })
+          } else if (/company.?name must not be empty/i.test(responseError)) {
+            setFieldErrors({ companyName: 'Nama perusahaan tidak boleh kosong.' })
+          } else {
+            setError('Pendaftaran gagal. Periksa kembali isian Anda.')
+          }
         } else if (isRegistering && response.status === 403) {
-          setFieldErrors({ joinCode: responseError })
-        } else if (
-          isRegistering &&
-          response.status === 409 &&
-          registerMode === 'create' &&
-          /company name/i.test(responseError)
-        ) {
           setFieldErrors({
-            companyName: `${responseError} If this is your company, switch to 'Join an existing company'.`,
+            joinCode:
+              'Perusahaan ini hanya menerima pendaftaran dari alamat email dengan domain perusahaan yang sama.',
           })
-        } else if (isRegistering && response.status === 422) {
-          setError('Check your inputs.')
+        } else if (isRegistering && response.status === 409) {
+          if (/email domain is not configured/i.test(responseError)) {
+            setFieldErrors({
+              joinCode:
+                'Domain email perusahaan ini belum dikonfigurasi. Hubungi administrator perusahaan Anda.',
+            })
+          } else if (registerMode === 'create' && /company.?name/i.test(responseError)) {
+            setFieldErrors({
+              companyName:
+                'Nama perusahaan sudah digunakan. Jika ini perusahaan Anda, pilih "Gabung ke perusahaan yang sudah ada".',
+            })
+          } else {
+            setError('Pendaftaran gagal. Periksa kembali isian Anda.')
+          }
+        } else if (response.status === 422) {
+          setError('Periksa kembali isian Anda.')
+        } else if (!isRegistering && response.status === 401) {
+          setError('Email atau kata sandi salah.')
         } else {
           setError(responseError)
         }
@@ -199,7 +214,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
 
       const responseBody: unknown = await response.json()
       if (!isAuthResponse(responseBody)) {
-        throw new Error('The server returned an invalid authentication response.')
+        throw new Error('Server mengembalikan respons autentikasi yang tidak valid.')
       }
 
       const { access_token: token, ...user } = responseBody
@@ -216,7 +231,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       setError(
         submitError instanceof Error
           ? submitError.message
-          : 'Unable to complete the request. Please try again.',
+          : 'Permintaan tidak dapat diselesaikan. Coba lagi.',
       )
     } finally {
       setIsSubmitting(false)
@@ -231,20 +246,20 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
             <Landmark aria-hidden="true" className="size-5" strokeWidth={1.8} />
           </div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-            Decision Support System
+            Sistem Pendukung Keputusan
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
-            Bank DSS — Marketing Strategy
+            Bank DSS — Strategi Pemasaran
           </h1>
           <p className="mt-2 text-sm text-slate-500">
-            Secure access for your organization
+            Akses aman untuk organisasi Anda
           </p>
         </header>
 
         <Card>
           <div className="p-6 sm:p-8">
             <div
-              aria-label="Authentication options"
+              aria-label="Opsi autentikasi"
               className="mb-7 grid grid-cols-2 rounded-md bg-slate-100 p-1"
               role="tablist"
             >
@@ -257,7 +272,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 role="tab"
                 type="button"
               >
-                Sign In
+                Masuk
               </button>
               <button
                 aria-controls="register-panel"
@@ -268,7 +283,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 role="tab"
                 type="button"
               >
-                Register
+                Daftar
               </button>
             </div>
 
@@ -279,12 +294,12 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
             >
               <div className="mb-5">
                 <h2 className="text-lg font-semibold text-slate-900">
-                  {activeTab === 'signin' ? 'Welcome back' : 'Create your account'}
+                  {activeTab === 'signin' ? 'Selamat datang kembali' : 'Buat akun Anda'}
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
                   {activeTab === 'signin'
-                    ? 'Sign in to continue to your workspace.'
-                    : 'Set up access for your organization.'}
+                    ? 'Masuk untuk melanjutkan ke ruang kerja Anda.'
+                    : 'Siapkan akses untuk organisasi Anda.'}
                 </p>
               </div>
 
@@ -292,7 +307,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 {activeTab === 'register' && !registrationSuccess && (
                   <fieldset className="space-y-2">
                     <legend className="mb-2 text-sm font-medium text-slate-700">
-                      Company
+                      Perusahaan
                     </legend>
                     <label className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50">
                       <input
@@ -302,7 +317,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                         onChange={() => changeRegisterMode('create')}
                         type="radio"
                       />
-                      Create a new company
+                      Buat perusahaan baru
                     </label>
                     <label className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50">
                       <input
@@ -312,7 +327,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                         onChange={() => changeRegisterMode('join')}
                         type="radio"
                       />
-                      Join an existing company
+                      Gabung ke perusahaan yang sudah ada
                     </label>
                   </fieldset>
                 )}
@@ -322,17 +337,17 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     <div>
                       <div className="flex items-center gap-2 text-emerald-700">
                         <CircleCheck aria-hidden="true" className="size-5" />
-                        <h3 className="font-semibold">Company created</h3>
+                        <h3 className="font-semibold">Perusahaan berhasil dibuat</h3>
                       </div>
                       <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                        Welcome, {registrationSuccess.session.user.display_name}. Your company
-                        {' "'}{registrationSuccess.session.user.company_name}{'"'} is ready.
+                        Selamat datang, {registrationSuccess.session.user.display_name}. Perusahaan
+                        {' "'}{registrationSuccess.session.user.company_name}{'"'} Anda sudah siap.
                       </p>
                     </div>
 
                     <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
                       <p className="text-sm font-medium text-slate-700">
-                        Your company join code
+                        Kode bergabung perusahaan Anda
                       </p>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
                         <p className="break-all font-mono text-3xl tracking-widest text-slate-950">
@@ -349,7 +364,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                           ) : (
                             <Copy aria-hidden="true" className="size-4" />
                           )}
-                          {joinCodeCopied ? 'Copied' : 'Copy'}
+                          {joinCodeCopied ? 'Tersalin' : 'Salin'}
                         </Button>
                       </div>
                       {copyError && (
@@ -360,8 +375,8 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     </div>
 
                     <p className="text-sm font-medium leading-relaxed text-red-700">
-                      ⚠ Save this code now. It will NOT be shown again. Teammates need it to join
-                      your company.
+                      ⚠ Simpan kode ini sekarang. Kode tidak akan ditampilkan lagi. Rekan tim
+                      memerlukannya untuk bergabung ke perusahaan Anda.
                     </p>
 
                     <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-700">
@@ -371,7 +386,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                         onChange={(event) => setHasSavedJoinCode(event.target.checked)}
                         type="checkbox"
                       />
-                      I have saved my join code
+                      Saya sudah menyimpan kode bergabung
                     </label>
 
                     <Button
@@ -380,14 +395,14 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                       onClick={() => onLogin(registrationSuccess.session)}
                       type="button"
                     >
-                      Continue to dashboard
+                      Lanjut ke dasbor
                       <ArrowRight aria-hidden="true" className="size-4" />
                     </Button>
                   </section>
                 ) : (
                   <>
                 <div className="space-y-1.5">
-                  <Label htmlFor="email">Email address</Label>
+                  <Label htmlFor="email">Alamat email</Label>
                   <div className="relative">
                     <Mail aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                     <Input
@@ -407,14 +422,14 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   )}
                   {activeTab === 'register' && (
                     <p className="text-xs leading-relaxed text-slate-500">
-                      Use your company email. Personal emails (gmail, yahoo, etc.) are not
-                      accepted for new companies.
+                      Gunakan email perusahaan. Email pribadi (gmail, yahoo, dll.) tidak
+                      diterima untuk perusahaan baru.
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="password">Password</Label>
+                  <Label htmlFor="password">Kata sandi</Label>
                   <div className="relative">
                     <LockKeyhole aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                     <Input
@@ -423,14 +438,14 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                       id="password"
                       minLength={activeTab === 'register' ? 8 : undefined}
                       onChange={(event) => setPassword(event.target.value)}
-                      placeholder="Enter your password"
+                      placeholder="Masukkan kata sandi"
                       required
                       type="password"
                       value={password}
                     />
                   </div>
                   {activeTab === 'register' && (
-                    <p className="text-xs text-slate-500">Use at least 8 characters.</p>
+                    <p className="text-xs text-slate-500">Gunakan minimal 8 karakter.</p>
                   )}
                 </div>
 
@@ -438,7 +453,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   <>
                     {registerMode === 'create' ? (
                     <div className="space-y-1.5">
-                      <Label htmlFor="company-name">Company name</Label>
+                      <Label htmlFor="company-name">Nama perusahaan</Label>
                       <div className="relative">
                         <Building2 aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                         <Input
@@ -446,7 +461,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                           className="pl-9"
                           id="company-name"
                           onChange={(event) => setCompanyName(event.target.value)}
-                          placeholder="Your bank or organization"
+                          placeholder="Bank atau organisasi Anda"
                           required
                           value={companyName}
                           aria-invalid={Boolean(fieldErrors.companyName)}
@@ -458,7 +473,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     </div>
                     ) : (
                       <div className="space-y-1.5">
-                        <Label htmlFor="join-code">Join code</Label>
+                        <Label htmlFor="join-code">Kode bergabung</Label>
                         <div className="relative">
                           <KeyRound aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                           <Input
@@ -468,15 +483,15 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                             maxLength={10}
                             onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
                             pattern="[A-Z2-9]{10}"
-                            placeholder="e.g. K7M2X9PQAB"
+                            placeholder="mis. K7M2X9PQAB"
                             required
                             value={joinCode}
                             aria-invalid={Boolean(fieldErrors.joinCode)}
                           />
                         </div>
                         <p className="text-xs leading-relaxed text-slate-500">
-                          Ask your admin for the 10-character code. You must register with an
-                          email address from the same company domain (e.g. @bankabc.com).
+                          Minta kode 10 karakter kepada admin Anda. Anda harus mendaftar dengan
+                          alamat email dari domain perusahaan yang sama (mis. @bankabc.com).
                         </p>
                         {fieldErrors.joinCode && (
                           <p className="text-sm text-red-700" role="alert">{fieldErrors.joinCode}</p>
@@ -485,7 +500,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     )}
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="display-name">Display name</Label>
+                      <Label htmlFor="display-name">Nama tampilan</Label>
                       <div className="relative">
                         <UserRound aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                         <Input
@@ -493,7 +508,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                           className="pl-9"
                           id="display-name"
                           onChange={(event) => setDisplayName(event.target.value)}
-                          placeholder="How your name appears"
+                          placeholder="Nama yang ditampilkan"
                           required
                           value={displayName}
                         />
@@ -520,11 +535,11 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   {isSubmitting ? (
                     <>
                       <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-                      {activeTab === 'signin' ? 'Signing in...' : 'Creating account...'}
+                      {activeTab === 'signin' ? 'Sedang masuk...' : 'Membuat akun...'}
                     </>
                   ) : (
                     <>
-                      {activeTab === 'signin' ? 'Sign In' : 'Create account'}
+                      {activeTab === 'signin' ? 'Masuk' : 'Buat akun'}
                       <ArrowRight aria-hidden="true" className="size-4" />
                     </>
                   )}
@@ -537,7 +552,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
         </Card>
 
         <footer className="mt-5 flex items-center justify-between text-xs text-slate-400">
-          <span>Academic decision support</span>
+          <span>Pendukung keputusan akademik</span>
           <span className="font-mono tracking-wide">DSS / 01</span>
         </footer>
       </div>
