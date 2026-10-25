@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Query, Depends
 
 from app.db import analysis_db
 from app.db.session_store import session_store
+from app.api.errors import assert_session_access
 from app.dependencies.auth import get_current_user
 
 
@@ -22,17 +23,7 @@ def save_current_analysis(
     ),
     user=Depends(get_current_user),
 ):
-    if not session_store.session_exists(session_id):
-        raise HTTPException(
-            status_code=404,
-            detail=f"Session '{session_id}' not found or expired."
-        )
-
-    if not session_store.verify_ownership(session_id, user["company_id"]):
-        raise HTTPException(
-            status_code=404,
-            detail=f"Session '{session_id}' not found or expired."
-        )
+    assert_session_access(session_id, user)
 
     clustering = session_store.get(session_id, "clustering_result")
     fahp = session_store.get(session_id, "fahp_hierarchical_result")

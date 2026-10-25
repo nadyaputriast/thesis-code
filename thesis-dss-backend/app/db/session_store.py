@@ -3,8 +3,7 @@ Each session is: {"data": {key: value, ...}, "expires_at": float (unix ts)}
 
 - create_session() is called once, by routes_upload.py, when a person
   starts a new pipeline run. Returns the session_id the frontend must
-  send back on every later call (header, query param, wherever your
-  routes layer expects it -- that wiring lives in api/, not here).
+  send back on every later call (query param).
 - get()/set() are used by every service (clustering_service.py,
   fahp_service.py, vikor_service.py, sensitivity_service.py) to read
   inputs produced by an earlier step and write outputs for a later one.
@@ -15,16 +14,14 @@ Each session is: {"data": {key: value, ...}, "expires_at": float (unix ts)}
 - Expired sessions are purged two ways: lazily (any get/set/exists call
   first checks and drops the entry if it's expired) and via a periodic
   background sweep (cleanup_expired(), scheduled from main.py's lifespan
-  handler) so idle sessions don't sit in memory forever even if nobody
-  happens to call get/set on them again.
+  handler).
 
-Thread-safety: FastAPI can serve concurrent requests (multiple workers,
-or async handlers overlapping in the event loop), so all mutations go
-through a single threading.Lock. This is a plain in-process store --
-if you ever run multiple backend processes/workers behind a load
-balancer, sessions would NOT be shared between them. That's a real
-limitation worth knowing about, not something this module can fix from
-inside a single process.
+Thread-safety: FastAPI can serve concurrent requests, so all mutations go
+through a single threading.Lock. This is a plain in-process store -- if you
+ever run multiple backend processes/workers behind a load balancer,
+sessions would NOT be shared between them. That's a real limitation worth
+knowing about, not something this module can fix from inside a single
+process.
 """
 
 import threading
@@ -40,6 +37,16 @@ from app.config import settings
 SESSION_TIMEOUT_SECONDS = 30 * 60
 
 
+class SessionNotFoundError(KeyError):
+    """Raised when code tries to write to a session that no longer exists.
+
+    The previous set() silently created a session WITHOUT a company_id.
+    That session was unreachable (ownership always failed), so the write
+    looked successful while the result became permanently orphaned, and
+    the store grew one ghost session per missed lookup.
+    """
+
+
 class SessionStore:
     def __init__(self, timeout_seconds: int = SESSION_TIMEOUT_SECONDS):
         self._timeout = timeout_seconds
@@ -53,14 +60,16 @@ class SessionStore:
         company can access it -- see verify_ownership().
         """
         session_id = str(uuid.uuid4())
+        now = time.time()
         with self._lock:
             self._sessions[session_id] = {
                 "data": {},
                 "company_id": company_id,
-                "expires_at": time.time() + self._timeout,
+                "created_at": now,
+                "last_activity": now,
+                "expires_at": now + self._timeout,
             }
         return session_id
-
 
     def get_company_id(self, session_id: str) -> Optional[int]:
         """Return the company_id this session is bound to, or None if
@@ -85,14 +94,45 @@ class SessionStore:
             self._purge_if_expired(session_id)
             return session_id in self._sessions
 
+    def describe(self, session_id: str) -> Optional[dict]:
+        """
+        Cheap metadata for the frontend's session guard: whether the
+        session is alive, which pipeline outputs are cached, and how long
+        it has left before expiring from inactivity.
+        """
+        with self._lock:
+            self._purge_if_expired(session_id)
+            session = self._sessions.get(session_id)
+            if session is None:
+                return None
+            self._touch(session_id)
+            return {
+                "session_id": session_id,
+                "company_id": session.get("company_id"),
+                "created_at": session["created_at"],
+                "last_activity": session["last_activity"],
+                "expires_at": session["expires_at"],
+                "expires_in_seconds": max(0, int(session["expires_at"] - time.time())),
+                "available_keys": sorted(session["data"].keys()),
+            }
+
+    def has_key(self, session_id: str, key: str) -> bool:
+        with self._lock:
+            self._purge_if_expired(session_id)
+            session = self._sessions.get(session_id)
+            if session is None:
+                return False
+            self._touch(session_id)
+            return key in session["data"]
+
     def get(self, session_id: str, key: str) -> Optional[Any]:
         """
         Retrieve a value stored under `key` for this session.
 
         Returns None if the session doesn't exist, has expired, or the
         key was never set -- callers (like SensitivityService's
-        cache-first lookup) are expected to treat None as "not cached,
-        fall back to computing it."
+        cache-first lookup) are expected to treat None as "not cached, fall
+        back to computing it."
         """
         with self._lock:
             self._purge_if_expired(session_id)
@@ -104,19 +144,23 @@ class SessionStore:
 
     def set(self, session_id: str, key: str, value: Any) -> None:
         """
-        Store a value under `key` for this session, creating the session
-        if it doesn't already exist (defensive -- normally create_session()
-        should have been called first via routes_upload.py, but a missing
-        session_id here shouldn't silently swallow the write).
+        Store a value under `key` for an existing session.
+
+        Raises SessionNotFoundError if the session is gone. Callers always
+        sit behind a route that validated the session, so this only fires
+        when a session expires mid-request -- and failing loudly is right:
+        silently accepting the write would hand back a result nobody can
+        ever read.
         """
         with self._lock:
             self._purge_if_expired(session_id)
-            if session_id not in self._sessions:
-                self._sessions[session_id] = {
-                    "data": {},
-                    "expires_at": time.time() + self._timeout,
-                }
-            self._sessions[session_id]["data"][key] = value
+            session = self._sessions.get(session_id)
+            if session is None:
+                raise SessionNotFoundError(
+                    f"Session '{session_id}' no longer exists (expired or was "
+                    f"never created). Nothing was written."
+                )
+            session["data"][key] = value
             self._touch(session_id)
 
     def delete(self, session_id: str, key: str) -> None:
@@ -138,11 +182,6 @@ class SessionStore:
         task scheduled at app startup (main.py's lifespan handler), so
         idle sessions get freed even without anyone calling get()/set()
         on them again.
-
-        Returns
-        -------
-        int
-            Number of sessions purged, for logging/monitoring.
         """
         now = time.time()
         with self._lock:
@@ -156,7 +195,9 @@ class SessionStore:
     def _touch(self, session_id: str) -> None:
         session = self._sessions.get(session_id)
         if session is not None:
-            session["expires_at"] = time.time() + self._timeout
+            now = time.time()
+            session["last_activity"] = now
+            session["expires_at"] = now + self._timeout
 
     def _purge_if_expired(self, session_id: str) -> None:
         session = self._sessions.get(session_id)
@@ -166,9 +207,4 @@ class SessionStore:
 
 # Module-level singleton -- every service imports THIS instance, not the
 # class, so they all share the same in-memory store within one process.
-# Timeout now comes from app/config.py (SESSION_TIMEOUT_MINUTES in .env),
-# not the hardcoded SESSION_TIMEOUT_SECONDS constant above -- that
-# constant is kept only as this class's default fallback if someone
-# instantiates SessionStore() directly (e.g. in a unit test) without
-# passing timeout_seconds explicitly.
 session_store = SessionStore(timeout_seconds=settings.SESSION_TIMEOUT_MINUTES * 60)

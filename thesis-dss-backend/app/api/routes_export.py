@@ -3,6 +3,7 @@ from fastapi.responses import Response
 
 from app.services.export_service import ExportService
 from app.db.session_store import session_store
+from app.api.errors import assert_session_access
 from app.dependencies.auth import get_current_user
 
 router = APIRouter(
@@ -17,13 +18,7 @@ _EXCEL_MIME = (
 
 def _check_session(session_id: str, user: dict) -> None:
     """404 for both 'missing' and 'someone else's' (no existence leak)."""
-    if not session_store.session_exists(session_id) or \
-            not session_store.verify_ownership(session_id, user["company_id"]):
-        raise HTTPException(
-            status_code=404,
-            detail=f"Session '{session_id}' not found or expired. "
-                   f"Call /api/upload first."
-        )
+    assert_session_access(session_id, user)
 
 
 @router.get("/excel")

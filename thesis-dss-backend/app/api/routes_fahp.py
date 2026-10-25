@@ -1,113 +1,195 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Body
+import logging
 from typing import Optional
 
-# Import your newly created schemas
-from app.schemas.fahp_schema import FAHPRequest, FAHPResponse, CriteriaNode, FAHPFullResponse
-from app.services.fahp_service import FAHPService
+from fastapi import APIRouter, Body, Depends, Query
+
+from app.api.errors import ApiError, assert_session_access
 from app.db.session_store import session_store
 from app.dependencies.auth import get_current_user
-
-# Create the router instance
-router = APIRouter(
-    prefix="/api/fahp",
-    tags=["FAHP Weighting"]
+from app.schemas.fahp_schema import (
+    CriteriaNode,
+    FAHPFullResponse,
+    FAHPRequest,
+    FAHPResponse,
 )
+from app.services.fahp_service import FAHPService
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/fahp", tags=["FAHP Weighting"])
+
+
+def _validate_hierarchy_labels(root: CriteriaNode) -> None:
+    """
+    Labels key the flattened weight vector, so duplicates would silently
+    overwrite a weight in run_full_pipeline. The frontend checks this too, but
+    the API is the contract: a direct client must not be able to submit a tree
+    that loses a criterion.
+    """
+    labels: list[str] = []
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        labels.append(node.label)
+        stack.extend(node.children or [])
+
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+    for label in labels:
+        if not label.strip():
+            raise ApiError(
+                status_code=400,
+                code="invalid_hierarchy",
+                message="Every criterion needs a non-empty label.",
+            )
+        if label in seen:
+            duplicates.add(label)
+        seen.add(label)
+
+    if duplicates:
+        raise ApiError(
+            status_code=400,
+            code="invalid_hierarchy",
+            message=(
+                "Duplicate criterion labels: "
+                + ", ".join(sorted(duplicates))
+                + ". Labels key the weight vector, so they must be unique."
+            ),
+        )
+
 
 @router.post("/calculate", response_model=FAHPResponse)
 def calculate_fahp_weights(
     request: FAHPRequest,
-        session_id: str = Query(..., description="Session ID returned by /api/upload."),
-        user = Depends(get_current_user)
-):    
+    session_id: str = Query(..., description="Session ID returned by /api/upload."),
+    user=Depends(get_current_user),
+):
     """
-    Receives an expert's pairwise comparison matrix, checks consistency,
-    and extracts the optimal crisp weights using Modified Fuzzy LLSM,
-    solved by the from-scratch SLSQP implementation (app/core/fahp/slsqp/).
-    
-    Result is cached in session_store under "fahp_result" so
-    routes_vikor.py can pull `weights` straight from the session
-    (per backend_roadmap_implementation.md A2.4) instead of requiring
-    the frontend to re-send the full weight vector on every later call.
+    Flat FAHP: weight an arbitrary list of criteria from one pairwise matrix.
+
+    Scope note: this is a standalone calculator. It does NOT produce the
+    weight vector VIKOR consumes -- that is `/calculate-hierarchy`, whose
+    leaf labels must match metadata_repo.VIKOR_CRITERIA_LABELS. The result
+    is cached under "fahp_result" only; /api/vikor/calculate deliberately
+    ignores it unless its labels line up (it will say so instead of
+    reporting a generic "missing upstream data").
     """
-    if not session_store.session_exists(session_id):
-        raise HTTPException(
-            status_code=404,
-            detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
-        )
-    
-    if not session_store.verify_ownership(session_id, user["company_id"]):
-        raise HTTPException(
-            status_code=404,
-            detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
-        )
-            
+    assert_session_access(session_id, user)
+
     intensity_matrix = FAHPService.build_intensity_matrix_from_comparison(
         n_criteria=request.n_criteria,
         comparisons=request.comparisons,
     )
     
     try:
-        # Pass the validated data directly into your Service Layer
         result = FAHPService.execute_pipeline(
             intensity_matrix=intensity_matrix,
-            criteria_labels=request.criteria_labels
+            criteria_labels=request.criteria_labels,
         )
-        
-        session_store.set(session_id, "fahp_result", result)
-
-        # Return the result, which FastAPI automatically validates against FAHPResponse
-        return result
-
     except ValueError as e:
-        # Catch mathematical inconsistencies (e.g., CR >= 0.1) and return a 400 Bad Request
-        raise HTTPException(status_code=400, detail=str(e))
-
+        # CR > 0.1, non-positive entries, unsupported n, etc. All of these are
+        # fixable by the expert editing the matrix, so 400 + a stable code.
+        raise ApiError(
+            status_code=400,
+            code="inconsistent_matrix",
+            message=str(e),
+        ) from e
     except RuntimeError as e:
-        # Catch non-convergence from the from-scratch SLSQP solver and return a 500
-        raise HTTPException(status_code=500, detail=str(e))
+        # The optimizer failing is *our* problem, not the client's input.
+        logger.exception("FAHP solver failed for session %s", session_id)
+        raise ApiError(
+            status_code=500,
+            code="solver_failed",
+            message=(
+                "The FAHP optimizer did not converge. This is a server-side "
+                "failure, not a problem with your pairwise comparisons. "
+                "Re-run the request; if it keeps failing, report it."
+            ),
+        ) from e
 
-    except Exception as e:
-        # Catch any unexpected errors
-        raise HTTPException(status_code=500, detail=f"An unexpected error occurred: {str(e)}")
-    
+    session_store.set(session_id, "fahp_result", result)
+    return result
+
+
 @router.post("/calculate-hierarchy", response_model=FAHPFullResponse)
 def calculate_hierarchy(
     session_id: str = Query(..., description="Session ID returned by /api/upload"),
-    root_node: Optional[CriteriaNode] = Body(default=None, description="Optional custom FAHP Tree"),
-    user = Depends(get_current_user)
+    root_node: Optional[CriteriaNode] = Body(
+        default=None,
+        description="Optional custom FAHP tree. Omit to use the configured default hierarchy.",
+    ),
+    user=Depends(get_current_user),
 ):
-    if not session_store.session_exists(session_id):
-        raise HTTPException(
-            status_code=404,
-            detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
-        )
-        
-    if not session_store.verify_ownership(session_id, user["company_id"]):
-        raise HTTPException(
-            status_code=404,
-            detail=f"Session '{session_id}' not found or expired. Call /api/upload first."
-        )
-               
+    """
+    Hierarchical FAHP: weight the tree (main criteria + subcriteria) and
+    flatten it to the 8 leaf criteria VIKOR expects.
+
+    This is the endpoint the FAHP page uses. Its result is what
+    /api/vikor/calculate reads.
+    """
+    assert_session_access(session_id, user)
+
+    if root_node is not None:
+        _validate_hierarchy_labels(root_node)
+        if len(root_node.children or []) < 2:
+            raise ApiError(
+                status_code=400,
+                code="invalid_hierarchy",
+                message=(
+                    "The hierarchy root needs at least two child criteria. A root "
+                    "with zero children is a single leaf, and a root with one child "
+                    "has no pairwise matrix to solve."
+                ),
+            )
+
     try:
-        # Pydantic's model_dump() converts the recursive object into a pure dictionary
         node_dict = root_node.model_dump() if root_node else None
-        
-        # Execute the pipeline with the provided or default hierarchy
         result = FAHPService.run_full_pipeline(node_dict)
-        
-        # Cache the resulting weights and label order for VIKOR
-        session_store.set(session_id, "fahp_hierarchical_result", result)
-        
-        return result
-    
     except ValueError as e:
-        # Catch mathematical inconsistencies (e.g., CR >= 0.1) and return a 400 Bad Request
-        raise HTTPException(status_code=400, detail=str(e))
-
+        raise ApiError(
+            status_code=400,
+            code="inconsistent_matrix",
+            message=str(e),
+        ) from e
     except RuntimeError as e:
-        # Catch non-convergence from the from-scratch SLSQP solver and return a 500
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("FAHP hierarchy solver failed for session %s", session_id)
+        raise ApiError(
+            status_code=500,
+            code="solver_failed",
+            message=(
+                "The FAHP optimizer did not converge on one of the hierarchy "
+                "levels. This is a server-side failure; the pairwise matrices "
+                "passed the consistency check but the solver still failed."
+            ),
+        ) from e
 
-    except Exception as e:
-        # Catch any unexpected errors
-        raise HTTPException(status_code=500, detail=f"An unexpected error occurred: {str(e)}")
+    session_store.set(session_id, "fahp_hierarchical_result", result)
+    return result
+
+
+@router.get("/result", response_model=FAHPFullResponse)
+def get_fahp_result(
+    session_id: str = Query(..., description="Session ID returned by /api/upload."),
+    user=Depends(get_current_user),
+):
+    """
+    Return the cached hierarchical FAHP result without re-solving.
+
+    Needed because the optimizer is deterministic but not free, and a page
+    reload must not silently re-run it or lose the weights the VIKOR step
+    depends on.
+    """
+    assert_session_access(session_id, user)
+
+    cached = session_store.get(session_id, "fahp_hierarchical_result")
+    if cached is None:
+        raise ApiError(
+            status_code=404,
+            code="result_not_ready",
+            message=(
+                f"No FAHP result cached for session '{session_id}'. "
+                f"Run POST /api/fahp/calculate-hierarchy first."
+            ),
+        )
+
+    return cached
