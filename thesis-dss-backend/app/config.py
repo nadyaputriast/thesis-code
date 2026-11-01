@@ -107,9 +107,18 @@ class Settings:
                     f"This is refused on purpose -- shipping a dev CORS origin to production either silently blocks your real frontend (if that's all that's listed) or, if a real origin was ALSO left in, is just a leftover nobody meant to ship. Set CORS_ORIGINS to your actual production frontend origin(s) only, e.g CORS_ORIGINS=https://your-frontend-domain.com"
 				)
             
-            if not any(origin.startswith("https://") for origin in self.CORS_ORIGINS):
+            non_https = [
+                origin
+                for origin in self.CORS_ORIGINS
+                if not origin.startswith("https://")
+            ]
+            if non_https:
                 raise RuntimeError(
-					f"ENVIRONMENT=production but none of CORS_ORIGINS {self.CORS_ORIGINS} use https://. A production frontend served over plain http is refused here -- if this is genuinely intentional (e.g. an internal tool behind a VPN with no TLS), remove this check, but that should be a deliberate choice, not a default nobody looked at."
-				)
+                    f"ENVIRONMENT=production but CORS_ORIGINS contains non-HTTPS "
+                    f"origin(s): {non_https}. Every production frontend origin must "
+                    f"use https://; a mixed http/https allowlist still lets a "
+                    f"plaintext origin make credentialed cross-origin requests. "
+                    f"Set CORS_ORIGINS to HTTPS origins only."
+                )
                 
 settings = Settings()
