@@ -27,12 +27,14 @@ def evaluate_stability(
     data: np.ndarray, 
     weights: np.ndarray, 
     criteria_types: Sequence[str], 
-    cluster_distances: np.ndarray
+    cluster_distances: np.ndarray,
+    baseline_v=0.5,
+    baseline_beta=0.0,
 ) -> dict:
     """Sweep v and beta across 121 combinations to compute TRS and Spearman metrics.
     Stores the full modified_vikor() result for every scenario
     (not just the ranking indices), so a caller that needs one specific scenario
-    (e.g. the v=0.5, beta=0.5 "recommended" scenario used elsewhere in the pipeline)
+    (e.g. the headline (v, beta) scenario used elsewhere in the pipeline)
     can look it up here instead of paying for a second, duplicated modified_vikor() call"""
     data = np.asarray(data, dtype=float)
     weights = np.asarray(weights, dtype=float)
@@ -42,7 +44,7 @@ def evaluate_stability(
     beta_values = np.round(np.linspace(0.0, 1.0, 11), 1)
     
     # Baseline condition (v=0.5, beta=0.0)
-    baseline_res = modified_vikor(data, weights, criteria_types, v=0.5, beta=0.0, cluster_distances=cluster_distances)
+    baseline_res = modified_vikor(data, weights, criteria_types, v=baseline_v, beta=baseline_beta, cluster_distances=cluster_distances)
     baseline_rank = np.array([item["alternative_index"] for item in baseline_res["ranking"]])
     baseline_top = baseline_rank[0]
     
@@ -77,7 +79,7 @@ def evaluate_stability(
                 "ranking": current_rank.tolist(),
                 "spearman_rho": rho,
                 "top_stable": is_top_stable,
-                # full result kept so callers can reuse a specific scenario (e.g. v=0.5, beta=0.5) without re-running modified_vikor()
+                # full result kept so callers can reuse a specific scenario (e.g. the headline (v, beta)) without re-running modified_vikor()
                 "full_result": res,
             })
             
@@ -96,9 +98,11 @@ def evaluate_stability(
 def find_scenario(stability_report: dict, v: float, beta: float) -> dict:
     """Look up one specific (v, beta) scenario's full modified_vikor() result
     from an evaluate_stability() report, instead of calling modified_vikor again
-    for a scenario's that already inside the 121-combination sweep.
-    
-    Raises KeyError if the requested (v, beta) is not one of the swept values (i.e. not a multiple of 0.1 in [0.0, 1.0])."""
+    for a scenario that is already inside the 121-combination sweep.
+
+    Values are rounded to the nearest 0.1 grid point; API routes should reject
+    off-grid values before calling this. Raises KeyError if the rounded
+    (v, beta) is not present in the report."""
     v_r, beta_r = round(float(v), 1), round(float(beta), 1)
     for scenario in stability_report["scenarios"]:
         if scenario["v"] == v_r and scenario["beta"] == beta_r:
