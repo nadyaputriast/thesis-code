@@ -20,6 +20,10 @@ from app.core.vikor.modified_vikor import (
     modified_vikor, 
     validate_compromise_solution
 )
+from app.core.vikor.sensitivity_metric import find_scenario
+from app.db import metadata_repo
+from app.db.session_store import session_store
+from app.services.vikor_service import VikorService
 
 def assert_true(cond, label):
     status = "PASS" if cond else "FAIL"
@@ -35,24 +39,41 @@ def assert_close(actual, expected, tol, label):
     return diff < tol
 
 def test_decision_matrix_normalization_fix():
-    print("\n--- Test 1: decision_matrix normalization (Benefit vs Cost) ---")
+    """
+    normalize_decision_matrix() takes RANK-scale input (1..m), not raw scores.
+
+    Contract enforced by the docstring in app/core/vikor/decision_matrix.py:
+      benefit: rank 1 = best  -> best value = min(column)
+      cost:    rank 1 = worst -> best value = max(column)
+
+    This test used to feed raw performance scores (benefit 10/15/20,
+    cost 80/60/40) and expect "higher benefit is better". That expectation
+    is the exact inversion the function warns about, and it contradicted
+    metadata_repo.VIKOR_DECISION_MATRIX (which is 1..6 ranks). If raw
+    scores ever need to be supported, it must be an explicit `scale`
+    parameter -- not an implicit reinterpretation.
+    """
+    print("\n--- Test 1: decision_matrix normalization (rank scale, benefit vs cost) ---")
+    # Column 0 (benefit): 3 = worst ... 1 = best
+    # Column 1 (cost):    1 = worst ... 3 = best
     data = np.array([
-        [10.0, 80.0],  # Alt 1: Worst benefit, Worst cost
-        [15.0, 60.0],  # Alt 2: Mid benefit, Mid cost
-        [20.0, 40.0],  # Alt 3: Best benefit, Best cost
+        [3.0, 1.0],  # Alt 1: worst benefit, worst cost
+        [2.0, 2.0],  # Alt 2: mid benefit, mid cost
+        [1.0, 3.0],  # Alt 3: best benefit, best cost
     ])
     criteria_types = ["benefit", "cost"]
-    
+
     best, worst = get_best_and_worst_per_criterion(data, criteria_types)
     normalized = normalize_decision_matrix(data, criteria_types)
-    
-    ok_best = assert_close(best, [20.0, 40.0], 1e-9, "best values correctly identified")
-    ok_worst = assert_close(worst, [10.0, 80.0], 1e-9, "worst values correctly identified")
-    
+
+    ok_best = assert_close(best, [1.0, 3.0], 1e-9, "best values correctly identified")
+    ok_worst = assert_close(worst, [3.0, 1.0], 1e-9, "worst values correctly identified")
+
     ok_norm_worst = assert_close(normalized[0], [1.0, 1.0], 1e-9, "worst alternatives evaluate to 1.0 distance")
     ok_norm_best = assert_close(normalized[2], [0.0, 0.0], 1e-9, "best alternatives evaluate to 0.0 distance")
-    
+
     assert ok_best and ok_worst and ok_norm_worst and ok_norm_best
+
 
 def test_utility_and_regret_are_computed():
     print("\n--- Test 2: utility and regret measures are computed consistently ---")
@@ -145,6 +166,152 @@ def test_modified_vikor_returns_ranked_alternatives():
     
     assert ok_keys and ok_len and ok_rank_order
 
+def test_execute_pipeline_exposes_trs_baseline_and_caches_sweep():
+    """
+    Contract used by the VIKOR and Sensitivity pages:
+
+      - every cluster exposes sensitivity_analysis.baseline_v/baseline_beta,
+        and that baseline is the base VIKOR ranking at (0.5, 0.0) -- not the
+        beta=0.7 result the ranking table shows;
+      - the recommended ranking at (0.5, 0.7) is the same scenario the sweep
+        contains, so the UI's heatmap and ranking table cannot disagree;
+      - valid_compromise_solutions is a set of alternative indices that
+        exactly matches the is_valid_compromise flags;
+      - the 121-scenario sweep is cached for SensitivityService.
+    """
+    print("\n--- Test 7: VikorService contract (baseline + cached sweep) ---")
+    session_id = session_store.create_session(company_id=1)
+    try:
+        decision_matrix = np.array(metadata_repo.VIKOR_DECISION_MATRIX, dtype=float)
+        weights = np.full(len(metadata_repo.VIKOR_CRITERIA_LABELS), 1.0 / len(metadata_repo.VIKOR_CRITERIA_LABELS))
+        criteria_types = list(metadata_repo.VIKOR_CRITERIA_TYPES)
+        centroids_raw = np.array([
+            [0.2, 0.8, 0.7],
+            [0.9, 0.1, 0.3],
+        ])
+        data_min = np.zeros(3)
+        data_max = np.ones(3)
+        data_distribution = [
+            np.linspace(0.0, 1.0, 101),
+            np.linspace(0.0, 1.0, 101),
+            np.linspace(0.0, 1.0, 101),
+        ]
+        target_vectors = np.array(metadata_repo.get_target_vectors_matrix("RFM"), dtype=float)
+        labels = list(metadata_repo.VIKOR_STRATEGY_LABELS)
+
+        result = VikorService.execute_pipeline(
+            session_id=session_id,
+            decision_matrix=decision_matrix,
+            weights=weights,
+            criteria_types=criteria_types,
+            centroids_raw=centroids_raw,
+            target_vectors=target_vectors,
+            data_min=data_min,
+            data_max=data_max,
+            data_distribution=data_distribution,
+            alternative_labels=labels,
+        )
+
+        evaluations = result["cluster_evaluations"]
+        ok_clusters = assert_true(len(evaluations) == 2, "one evaluation per centroid")
+
+        ok_base = result.get("v") == 0.5 and result.get("beta") == 0.7
+        ok_baseline = True
+        ok_valid = True
+        ok_consistency = True
+        ok_cache = True
+
+        for evaluation in evaluations:
+            sensitivity = evaluation["sensitivity_analysis"]
+            ok_baseline = ok_baseline and (
+                sensitivity["baseline_v"] == 0.5
+                and sensitivity["baseline_beta"] == 0.0
+            )
+
+            ranking = evaluation["recommended_ranking"]
+            flagged = {
+                item["alternative_index"]
+                for item in ranking
+                if item["is_valid_compromise"]
+            }
+            ok_valid = ok_valid and flagged == set(evaluation["valid_compromise_solutions"])
+            ok_valid = ok_valid and len(evaluation["strategy_distances"]) == len(ranking)
+
+            cached = session_store.get(
+                session_id, f"stability_report:cluster_{evaluation['cluster_index']}"
+            )
+            ok_cache = ok_cache and cached is not None
+            if cached is None:
+                ok_consistency = False
+                continue
+
+            middle = find_scenario(cached, v=0.5, beta=0.7)
+            ok_consistency = ok_consistency and (
+                middle["ranking"][0]["alternative_index"] == ranking[0]["alternative_index"]
+            )
+            ok_consistency = ok_consistency and len(cached["scenarios"]) == 121
+            # The frontend slider reads arbitrary grid points from this cache.
+            other = find_scenario(cached, v=0.7, beta=0.3)
+            ok_consistency = ok_consistency and len(other["ranking"]) == len(ranking)
+
+        ok_base = assert_true(ok_base, "result records the base scenario (0.5, 0.7)")
+        ok_baseline = assert_true(ok_baseline, "every cluster reports baseline (0.5, 0.0)")
+        ok_valid = assert_true(ok_valid, "valid set matches flags and distances cover all alternatives")
+        ok_consistency = assert_true(ok_consistency, "ranking[0] equals the sweep's (0.5, 0.7) top")
+        ok_cache = assert_true(ok_cache, "121-scenario sweep cached per cluster")
+
+        assert ok_clusters and ok_base and ok_baseline and ok_valid and ok_consistency and ok_cache
+    finally:
+        session_store.end_session(session_id)
+
+
+def test_execute_pipeline_selects_requested_beta():
+    """The headline ranking must come from the requested beta in the sweep."""
+    print("\n--- Test 8: execute_pipeline honours beta ---")
+    session_id = session_store.create_session(company_id=1)
+    try:
+        decision_matrix = np.array(metadata_repo.VIKOR_DECISION_MATRIX, dtype=float)
+        weights = np.full(
+            len(metadata_repo.VIKOR_CRITERIA_LABELS),
+            1.0 / len(metadata_repo.VIKOR_CRITERIA_LABELS),
+        )
+        criteria_types = list(metadata_repo.VIKOR_CRITERIA_TYPES)
+        centroids_raw = np.array([[0.2, 0.8, 0.7]])
+        target_vectors = np.array(
+            metadata_repo.get_target_vectors_matrix("RFM"), dtype=float
+        )
+        data_distribution = [np.linspace(0.0, 1.0, 101) for _ in range(3)]
+
+        result = VikorService.execute_pipeline(
+            session_id=session_id,
+            decision_matrix=decision_matrix,
+            weights=weights,
+            criteria_types=criteria_types,
+            centroids_raw=centroids_raw,
+            target_vectors=target_vectors,
+            data_min=np.zeros(3),
+            data_max=np.ones(3),
+            data_distribution=data_distribution,
+            alternative_labels=list(metadata_repo.VIKOR_STRATEGY_LABELS),
+            beta=0.0,
+        )
+
+        cached = session_store.get(session_id, "stability_report:cluster_0")
+        expected = find_scenario(cached, v=0.5, beta=0.0)
+        ok_beta = assert_true(result.get("beta") == 0.0, "result records beta=0.0")
+        ok_rank = assert_true(
+            result["cluster_evaluations"][0]["recommended_ranking"][0][
+                "alternative_index"
+            ]
+            == expected["ranking"][0]["alternative_index"],
+            "recommended_ranking comes from the beta=0.0 sweep scenario",
+        )
+
+        assert ok_beta and ok_rank
+    finally:
+        session_store.end_session(session_id)
+
+
 if __name__ == "__main__":
     test_decision_matrix_normalization_fix()
     test_utility_and_regret_are_computed()
@@ -152,4 +319,6 @@ if __name__ == "__main__":
     test_compromise_validation()
     test_modified_vikor_with_beta()
     test_modified_vikor_returns_ranked_alternatives()
+    test_execute_pipeline_exposes_trs_baseline_and_caches_sweep()
+    test_execute_pipeline_selects_requested_beta()
     print("\nAll VIKOR core tests completed.")

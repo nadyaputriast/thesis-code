@@ -146,6 +146,7 @@ valid Bearer token. Pipeline routes use the `session_id` returned by upload.
 | `POST` | `/api/fahp/calculate` | Calculate FAHP weights from a flat comparison request |
 | `POST` | `/api/fahp/calculate-hierarchy` | Calculate weights from the default or a supplied hierarchy |
 | `POST` | `/api/vikor/calculate` | Calculate per-cluster strategy rankings |
+| `POST` | `/api/vikor/global` | Calculate pure global VIKOR S/R/Q at `v=0.5`, `beta=0.0`; optional `session_id` reuses cached FAHP weights |
 | `GET` | `/api/sensitivity/report` | Retrieve sensitivity results for a cluster |
 | `GET` | `/api/export/excel` | Download the analysis as an Excel workbook |
 | `GET` | `/api/export/json` | Download the analysis as JSON |
@@ -185,6 +186,10 @@ curl -X POST "http://localhost:8000/api/vikor/calculate?session_id=$SESSION_ID" 
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "null"
+# Pure global VIKOR (v=0.5, beta=0.0). No session is required; pass
+# ?session_id=$SESSION_ID only to reuse that session's cached FAHP weights.
+curl -X POST "http://localhost:8000/api/vikor/global" \
+  -H "Authorization: Bearer $TOKEN"
 curl "http://localhost:8000/api/sensitivity/report?session_id=$SESSION_ID&cluster_index=0" \
   -H "Authorization: Bearer $TOKEN"
 curl -o results.xlsx "http://localhost:8000/api/export/excel?session_id=$SESSION_ID" \

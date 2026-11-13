@@ -89,7 +89,10 @@ async def session_write_after_expiry_handler(
     """
     return JSONResponse(
         status_code=410,
-        content={"detail": str(exc), "code": "session_expired"},
+        content={
+            "detail": str(exc.args[0]) if exc.args else str(exc),
+            "code": "session_expired",
+        },
     )
 
 app.include_router(routes_auth.router)

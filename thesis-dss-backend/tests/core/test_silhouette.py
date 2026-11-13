@@ -69,16 +69,21 @@ def test_hand_verified_4_point_example():
 
 
 def test_singleton_cluster_convention():
-    print("\n--- Test 2: singleton-cluster convention (a(i)=0), hand-derived ---")
+    print("\n--- Test 2: singleton-cluster convention (sklearn: s(i)=0) ---")
     X = np.array([[0.0], [10.0], [11.0]])
     labels = np.array([0, 1, 1])  # cluster 0 has exactly 1 member
 
+    # A singleton has no in-cluster distance a(i), so its silhouette is
+    # UNDEFINED. sklearn defines it as 0, and silhouette_samples() follows
+    # that convention. (Previously this test expected 1.0 while the
+    # implementation returned 0.0 -- the test was wrong, not the code.)
     s = silhouette_samples(X, labels)
-    expected_s = np.array([1.0, 0.9, 0.909090909091])
+    expected_s = np.array([0.0, 0.9, 0.909090909091])
     ok1 = assert_close(s, expected_s, 1e-9, "per-sample s(i) matches hand derivation")
 
     mean_s = silhouette_score(X, labels)
-    ok2 = assert_close(mean_s, 0.936363636364, 1e-9, "mean silhouette matches hand derivation")
+    expected_mean = float(np.mean(expected_s))
+    ok2 = assert_close(mean_s, expected_mean, 1e-9, "mean silhouette matches hand derivation")
 
     assert ok1 and ok2
 
