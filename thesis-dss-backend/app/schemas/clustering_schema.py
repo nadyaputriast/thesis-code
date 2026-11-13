@@ -211,6 +211,12 @@ class ClusteringResponse(BaseModel):
     )
     data_min: List[float] = Field(..., description="Global minimums for the winning model.")
     data_max: List[float] = Field(..., description="Global maximums for the winning model.")
+    data_distribution: List[List[float]] = Field(
+        ...,
+        description="Per-feature sorted reference values (business scale) used by "
+                    "vikor_service.py for percentile-rank normalization. One inner "
+                    "list per winning-model feature, aligned with centroids_raw columns."
+    )
     preprocessing: PreprocessingSummary
     rfm_details: FeatureSetDetail
     lrfm_details: FeatureSetDetail
