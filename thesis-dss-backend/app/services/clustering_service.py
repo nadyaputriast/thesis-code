@@ -209,6 +209,14 @@ class ClusteringService:
                 data_min[j] = np.expm1(data_min[j])
                 data_max[j] = np.expm1(data_max[j])
 
+        X_capped_business = X_capped.copy()
+        for j, was_logged in applied_log.items():
+            if was_logged:
+                X_capped_business[:, j] = np.expm1(X_capped_business[:, j])
+        data_distribution = [
+            np.sort(X_capped_business[:, j]) for j in range(X_capped_business.shape[1])
+        ]
+
         cluster_sizes = np.bincount(labels, minlength=optimal_k).tolist()
 
         return {
@@ -222,6 +230,7 @@ class ClusteringService:
             "cluster_sizes": [int(n) for n in cluster_sizes],
             "data_min": data_min,
             "data_max": data_max,
+            "data_distribution": data_distribution,
             "k_range": {"min": int(k_min), "max": int(k_max)},
             "elbow_curve": [
                 {"k": int(r["k"]), "wcss": float(r["wcss"])}
@@ -452,6 +461,7 @@ class ClusteringService:
             "centroids_raw": final_metrics["centroids_raw"],
             "data_min": final_metrics["data_min"],
             "data_max": final_metrics["data_max"],
+            "data_distribution": final_metrics["data_distribution"],
             "rfm_details": rfm_metrics,
             "lrfm_details": lrfm_metrics,
         }
