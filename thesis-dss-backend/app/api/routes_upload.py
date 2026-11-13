@@ -229,7 +229,10 @@ def get_session_info(
             "clustering": "clustering_result" in keys,
             "fahp": "fahp_hierarchical_result" in keys,
             "vikor": "vikor_result" in keys,
-            "sensitivity": any(key.startswith("sensitivity:") for key in keys),
+            "sensitivity": any(
+                key.startswith("stability_report:cluster_")
+                for key in keys
+            ),
         },
         "upload": upload_meta,
     }

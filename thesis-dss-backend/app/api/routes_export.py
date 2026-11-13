@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
@@ -5,6 +7,9 @@ from app.services.export_service import ExportService
 from app.db.session_store import session_store
 from app.api.errors import assert_session_access
 from app.dependencies.auth import get_current_user
+
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/export",
@@ -46,9 +51,11 @@ def export_excel(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        logger.exception("Excel export failed for session %s", session_id)
         raise HTTPException(
-            status_code=500, detail=f"Excel export failed: {e}"
-        )
+            status_code=500,
+            detail="Excel export failed. Check server logs.",
+        ) from e
 
     headers = {
         "Content-Disposition":
@@ -72,9 +79,11 @@ def export_json(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        logger.exception("JSON export failed for session %s", session_id)
         raise HTTPException(
-            status_code=500, detail=f"JSON export failed: {e}"
-        )
+            status_code=500,
+            detail="JSON export failed. Check server logs.",
+        ) from e
 
     headers = {
         "Content-Disposition":

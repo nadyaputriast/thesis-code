@@ -98,6 +98,7 @@ def compare_clustering(
         "centroids_raw": result["centroids_raw"].tolist(),
         "data_min": result["data_min"].tolist(),
         "data_max": result["data_max"].tolist(),
+        "data_distribution": [arr.tolist() for arr in result["data_distribution"]],
         "preprocessing": result["preprocessing"],
         "rfm_details": _feature_detail_to_json(result["rfm_details"]),
         "lrfm_details": _feature_detail_to_json(result["lrfm_details"]),

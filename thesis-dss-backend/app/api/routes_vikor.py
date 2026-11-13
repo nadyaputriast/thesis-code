@@ -1,14 +1,18 @@
 import logging
+from functools import lru_cache
+from typing import Optional
 
 import numpy as np
 from fastapi import APIRouter, Body, Depends, Query
 
 from app.api.errors import ApiError, assert_session_access
+from app.core.vikor.sensitivity_metric import find_scenario
 from app.db import metadata_repo
 from app.db.session_store import session_store
 from app.dependencies.auth import get_current_user
-from app.schemas.vikor_schema import VikorDynamicRequest
-from app.services.vikor_service import VikorService
+from app.schemas.vikor_schema import VikorDynamicRequest, VikorGlobalResponse
+from app.services.fahp_service import FAHPService
+from app.services.vikor_service import BASE_BETA, BASE_V, VikorService
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +59,45 @@ def _as_numeric_matrix(value, name: str) -> np.ndarray:
             message=f"{name} contains NaN or Inf values.",
         )
     return matrix
+
+
+def _jsonable_scenario(result: dict) -> dict:
+    """Turn a cached modified_vikor() result into a JSON-safe payload.
+
+    modified_vikor() returns numpy arrays for S/R/Q. FastAPI's encoder does
+    not know how to serialise those, so returning the cached dict directly
+    makes GET /api/vikor/scenario fail with a 500 after the ranking was
+    already computed.
+    """
+    return {
+        key: value.tolist() if isinstance(value, np.ndarray) else value
+        for key, value in result.items()
+    }
+
+
+def _snap_scenario_value(value: float, name: str) -> float:
+    """Round to the 0.1 grid, or reject values that are not on it."""
+    value = float(value)
+    if not np.isfinite(value) or not 0.0 <= value <= 1.0:
+        raise ApiError(
+            status_code=400,
+            code="invalid_scenario",
+            message=(
+                f"{name} must be in [0.0, 1.0], got {value}."
+            ),
+        )
+
+    snapped = round(value, 1)
+    if abs(value - snapped) > 1e-9:
+        raise ApiError(
+            status_code=400,
+            code="invalid_scenario",
+            message=(
+                f"{name} must be a multiple of 0.1 in [0.0, 1.0], "
+                f"got {value}."
+            ),
+        )
+    return snapped
 
 
 def _resolve_fahp_weights(session_id: str, expected_labels: list[str]) -> dict:
@@ -106,6 +149,200 @@ def _resolve_fahp_weights(session_id: str, expected_labels: list[str]) -> dict:
     }
 
 
+@lru_cache(maxsize=1)
+def _default_fahp_weights() -> tuple[tuple[str, ...], tuple[float, ...]]:
+    """
+    Compute the literature hierarchy's VIKOR weight vector once per process.
+
+    Global VIKOR is a standalone calculator: it must work without an upload
+    session. SLSQP is deterministic for the fixed metadata_repo hierarchy, so
+    recomputing it on every request is pure waste. Tuples keep the cached value
+    immutable; callers convert them to lists before exposing them.
+    """
+    result = FAHPService.run_full_pipeline(None)
+    return (
+        tuple(result["criteria_labels"]),
+        tuple(float(value) for value in result["vikor_weight_vector"]),
+    )
+
+
+# ---------------------------------------------------------------------------
+# POST /api/vikor/global
+# ---------------------------------------------------------------------------
+
+@router.post("/global", response_model=VikorGlobalResponse)
+def calculate_global_vikor(
+    session_id: Optional[str] = Query(
+        None,
+        description=(
+            "Optional session ID. If supplied, reuse that session's cached "
+            "hierarchical FAHP weights instead of the literature defaults."
+        ),
+    ),
+    user=Depends(get_current_user),
+):
+    """
+    Pure global VIKOR over the literature decision matrix.
+
+    This endpoint answers exactly one question: with v=0.5 and no cluster
+    personalization (beta=0.0), what are S_i, R_i, and Q_i for each strategy?
+
+    It deliberately does NOT:
+      - require clustering, uploads, target vectors, or a session;
+      - use cluster distances or per-cluster normalization;
+      - run the 121-scenario (v, beta) sweep;
+      - reuse /api/vikor/calculate, whose contract is per-cluster and cached.
+
+    If `session_id` is supplied, its cached hierarchical FAHP weights are used.
+    Otherwise the literature hierarchy is solved once and cached in-process.
+    """
+    expected_labels = list(metadata_repo.VIKOR_CRITERIA_LABELS)
+
+    if session_id:
+        assert_session_access(session_id, user)
+        fahp_result = _resolve_fahp_weights(session_id, expected_labels)
+        cached_labels = list(fahp_result.get("criteria_labels") or [])
+        if cached_labels != expected_labels:
+            raise ApiError(
+                status_code=400,
+                code="upstream_missing",
+                message=(
+                    f"Cached FAHP leaf order {cached_labels} does not match the "
+                    f"default VIKOR decision matrix order {expected_labels}. "
+                    "Global VIKOR uses the literature decision matrix, so it "
+                    "requires the default FAHP hierarchy."
+                ),
+            )
+    else:
+        labels, vector = _default_fahp_weights()
+        if list(labels) != expected_labels or len(vector) != len(expected_labels):
+            logger.error(
+                "Default FAHP hierarchy produced labels=%s and %d weights; "
+                "expected labels=%s and %d weights.",
+                list(labels),
+                len(vector),
+                expected_labels,
+                len(expected_labels),
+            )
+            raise ApiError(
+                status_code=500,
+                code="internal_error",
+                message=(
+                    "The default FAHP hierarchy does not match the VIKOR "
+                    "decision matrix. This is a server configuration error."
+                ),
+            )
+        fahp_result = {
+            "criteria_labels": list(labels),
+            "vikor_weight_vector": list(vector),
+        }
+
+    decision_matrix = np.asarray(metadata_repo.VIKOR_DECISION_MATRIX, dtype=float)
+    criteria_types = list(metadata_repo.VIKOR_CRITERIA_TYPES)
+    alternative_labels = list(metadata_repo.VIKOR_STRATEGY_LABELS)
+    try:
+        weights = np.asarray(fahp_result["vikor_weight_vector"], dtype=float)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ApiError(
+            status_code=400,
+            code="upstream_missing",
+            message=(
+                f"Cached FAHP weight vector is malformed: {exc}. Re-run "
+                "POST /api/fahp/calculate-hierarchy."
+            ),
+        ) from exc
+
+    m_alternatives = decision_matrix.shape[0]
+    if decision_matrix.shape[1] != weights.size:
+        raise ApiError(
+            status_code=400,
+            code="dimension_mismatch",
+            message=(
+                f"decision_matrix has {decision_matrix.shape[1]} columns but "
+                f"FAHP produced {weights.size} criteria weights."
+            ),
+        )
+    if len(criteria_types) != weights.size:
+        raise ApiError(
+            status_code=400,
+            code="dimension_mismatch",
+            message=(
+                f"criteria_types has {len(criteria_types)} entries but there "
+                f"are {weights.size} criteria."
+            ),
+        )
+    if len(alternative_labels) != m_alternatives:
+        raise ApiError(
+            status_code=400,
+            code="dimension_mismatch",
+            message=(
+                f"alternative_labels has {len(alternative_labels)} entries but "
+                f"the decision matrix has {m_alternatives} alternatives."
+            ),
+        )
+    if decision_matrix.min() < 1.0 or decision_matrix.max() > m_alternatives:
+        raise ApiError(
+            status_code=400,
+            code="invalid_scale",
+            message=(
+                f"decision_matrix must be in RANK scale: integers from 1 to "
+                f"{m_alternatives}. Got range "
+                f"[{decision_matrix.min():g}, {decision_matrix.max():g}]."
+            ),
+        )
+
+    if weights.ndim != 1 or weights.size == 0:
+        raise ApiError(
+            status_code=400,
+            code="invalid_input",
+            message=f"FAHP weight vector has invalid shape {weights.shape}.",
+        )
+    if not np.all(np.isfinite(weights)) or np.any(weights < 0.0):
+        raise ApiError(
+            status_code=400,
+            code="invalid_input",
+            message="FAHP weight vector must be finite and non-negative.",
+        )
+    weight_sum = float(weights.sum())
+    if not np.isclose(weight_sum, 1.0, atol=1e-4):
+        raise ApiError(
+            status_code=400,
+            code="weights_not_normalized",
+            message=(
+                f"FAHP weights sum to {weight_sum:.6f}, expected 1.0. "
+                "Re-run POST /api/fahp/calculate-hierarchy."
+            ),
+        )
+
+    try:
+        result = VikorService.calculate_global(
+            decision_matrix=decision_matrix,
+            weights=weights,
+            criteria_types=criteria_types,
+            alternative_labels=alternative_labels,
+        )
+    except ValueError as exc:
+        raise ApiError(
+            status_code=400,
+            code="invalid_input",
+            message=str(exc),
+        ) from exc
+    except Exception as exc:  # noqa: BLE001 - converted to a stable contract
+        logger.exception("Global VIKOR failed")
+        raise ApiError(
+            status_code=500,
+            code="internal_error",
+            message=(
+                "Global VIKOR failed while computing S, R, and Q. This is a "
+                "server-side failure; check the server log for the traceback."
+            ),
+        ) from exc
+
+    result["criteria_labels"] = expected_labels
+    result["weights"] = [float(value) for value in weights]
+    return result
+
+
 # ---------------------------------------------------------------------------
 # POST /api/vikor/calculate
 # ---------------------------------------------------------------------------
@@ -113,6 +350,15 @@ def _resolve_fahp_weights(session_id: str, expected_labels: list[str]) -> dict:
 @router.post("/calculate")
 def calculate_vikor_ranking(
     session_id: str = Query(..., description="Session ID returned by /api/upload."),
+    beta: float = Query(
+        BASE_BETA,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Personalization weight (beta) on the 0.1 grid. "
+            "0.0 = pure literature, 1.0 = pure segment."
+        ),
+    ),
     payload: VikorDynamicRequest = Body(
         default=None, description="Optional custom VIKOR parameters."
     ),
@@ -125,11 +371,16 @@ def calculate_vikor_ranking(
       - clustering_result -> winning model, raw centroids, global min/max
       - fahp_hierarchical_result -> weights in VIKOR criterion order
 
+    `beta` selects which cached (v, beta) scenario becomes the headline
+    recommended_ranking. It is validated on the sweep's 0.1 grid before the
+    pipeline runs. `v` remains fixed at BASE_V.
+
     The body can override the decision matrix, criteria types, target
     vectors and alternative labels. Those are expert-facing overrides and
     are validated here rather than deep inside the numerics.
     """
     assert_session_access(session_id, user)
+    beta = _snap_scenario_value(beta, "beta")
 
     clustering_result = session_store.get(session_id, "clustering_result")
     if not clustering_result:
@@ -152,6 +403,7 @@ def calculate_vikor_ranking(
         )
         data_min = np.asarray(clustering_result["data_min"], dtype=float)
         data_max = np.asarray(clustering_result["data_max"], dtype=float)
+        data_distribution_raw = clustering_result["data_distribution"]
         winning_model = clustering_result["winning_model"]
     except KeyError as exc:
         raise ApiError(
@@ -195,6 +447,54 @@ def calculate_vikor_ranking(
                 status_code=400,
                 code="invalid_input",
                 message=f"{name} contains NaN or Inf.",
+            )
+
+    try:
+        if not isinstance(data_distribution_raw, (list, tuple)):
+            raise TypeError(
+                f"expected list, got {type(data_distribution_raw).__name__}"
+            )
+        data_distribution = [
+            np.asarray(arr, dtype=float).ravel() for arr in data_distribution_raw
+        ]
+    except (TypeError, ValueError) as exc:
+        raise ApiError(
+            status_code=400,
+            code="upstream_missing",
+            message=(
+                f"Cached clustering result has malformed data_distribution: "
+                f"{exc}. Re-run POST /api/clustering/compare."
+            ),
+        ) from exc
+
+    if len(data_distribution) != n_features:
+        raise ApiError(
+            status_code=400,
+            code="dimension_mismatch",
+            message=(
+                f"data_distribution has {len(data_distribution)} feature "
+                f"arrays but the {winning_model} centroids have {n_features}. "
+                f"Re-run POST /api/clustering/compare."
+            ),
+        )
+    for j, ref in enumerate(data_distribution):
+        if ref.size == 0:
+            raise ApiError(
+                status_code=400,
+                code="invalid_input",
+                message=(
+                    f"data_distribution[{j}] is empty; percentile-rank "
+                    f"normalization needs at least one reference value."
+                ),
+            )
+        if not np.all(np.isfinite(ref)):
+            raise ApiError(
+                status_code=400,
+                code="invalid_input",
+                message=(
+                    f"data_distribution[{j}] contains NaN or Inf. Re-run "
+                    f"POST /api/clustering/compare."
+                ),
             )
 
     weights = np.asarray(fahp_result["vikor_weight_vector"], dtype=float)
@@ -377,7 +677,9 @@ def calculate_vikor_ranking(
             target_vectors=target_vectors,
             data_min=data_min,
             data_max=data_max,
+            data_distribution=data_distribution,
             alternative_labels=alternative_labels,
+            beta=beta,
         )
     except ValueError as exc:
         # Shape/weight problems the service catches that we did not.
@@ -421,3 +723,92 @@ def get_vikor_result(
         )
 
     return cached
+
+
+@router.get("/scenario")
+def get_vikor_scenario(
+    session_id: str = Query(...),
+    cluster_index: int = Query(..., ge=0),
+    v: float = Query(BASE_V, ge=0.0, le=1.0),
+    beta: float = Query(BASE_BETA, ge=0.0, le=1.0),
+    user=Depends(get_current_user),
+):
+    """Return ranking for ONE specific (v, beta) scenario, from cached sensitivity sweep."""
+    assert_session_access(session_id, user)
+    v = _snap_scenario_value(v, "v")
+    beta = _snap_scenario_value(beta, "beta")
+    report = session_store.get(session_id, f"stability_report:cluster_{cluster_index}")
+    if report is None:
+        raise ApiError(404, "result_not_ready", "Run VIKOR first.")
+    try:
+        result = find_scenario(report, v=v, beta=beta)
+    except KeyError as exc:
+        raise ApiError(400, "invalid_scenario", str(exc)) from exc
+    return _jsonable_scenario(result)
+
+
+@router.get("/scenario/all")
+def get_all_clusters_scenario(
+    session_id: str = Query(...),
+    v: float = Query(BASE_V, ge=0.0, le=1.0),
+    beta: float = Query(BASE_BETA, ge=0.0, le=1.0),
+    user=Depends(get_current_user),
+):
+    """Return ranking for one (v, beta) scenario across ALL clusters.
+    Used by frontend slider; purely a cache read, no recompute."""
+    assert_session_access(session_id, user)
+    v = _snap_scenario_value(v, "v")
+    beta = _snap_scenario_value(beta, "beta")
+
+    vikor = session_store.get(session_id, "vikor_result")
+    if vikor is None:
+        raise ApiError(404, "result_not_ready", "Run POST /api/vikor/calculate first.")
+
+    n_clusters = vikor["total_clusters"]
+    evaluations = []
+
+    for c_idx in range(n_clusters):
+        report = session_store.get(session_id, f"stability_report:cluster_{c_idx}")
+        if report is None:
+            raise ApiError(404, "result_not_ready",
+                           f"No sweep cached for cluster {c_idx}.")
+        try:
+            result = find_scenario(report, v=v, beta=beta)
+        except KeyError as exc:
+            raise ApiError(400, "invalid_scenario", str(exc)) from exc
+
+        original = next(
+            (e for e in vikor["cluster_evaluations"] if e["cluster_index"] == c_idx),
+            None,
+        )
+        if original is None:
+            raise ApiError(
+                status_code=500,
+                code="invalid_cache",
+                message=(
+                    f"Cached VIKOR result is missing cluster {c_idx}. "
+                    f"Re-run POST /api/vikor/calculate."
+                ),
+            )
+
+        evaluations.append({
+            "cluster_index": c_idx,
+            "v": v,
+            "beta": beta,
+            "strategy_distances": original["strategy_distances"],
+            "top_1_alternative_index": result["ranking"][0]["alternative_index"],
+            "top_1_alternative_label": next(
+                (item.get("alternative_label") for item in original["recommended_ranking"]
+                 if item["alternative_index"] == result["ranking"][0]["alternative_index"]),
+                None,
+            ),
+            "full_ranking": result["ranking"],
+            "compromise_solutions": result["compromise_solutions"],
+        })
+
+    return {
+        "v": v,
+        "beta": beta,
+        "total_clusters": len(evaluations),
+        "cluster_evaluations": evaluations,
+    }

@@ -1,3 +1,4 @@
+import logging
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Query, Depends
 
@@ -6,6 +7,8 @@ from app.db.session_store import session_store
 from app.api.errors import assert_session_access
 from app.dependencies.auth import get_current_user
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/analysis",
@@ -56,10 +59,11 @@ def save_current_analysis(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        logger.exception("Failed to save analysis for company %s", user["company_id"])
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to save analysis to history DB: {e}"
-        )
+            detail="Failed to save analysis to history DB. Check server logs.",
+        ) from e
 
     return {
         "status": "success",
