@@ -1,75 +1,123 @@
-# React + TypeScript + Vite
+# Bank Marketing Strategy DSS — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React and TypeScript single-page application for the academic bank marketing
+strategy decision support system. It provides sign-in and registration, the
+analysis workflow, company settings, exports, and saved analysis history.
 
-Currently, two official plugins are available:
+The frontend calls the FastAPI backend described in
+[`../thesis-dss-backend/README.md`](../thesis-dss-backend/README.md).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Requirements
 
-## React Compiler
+- Node.js 20.19+ or 22.12+
+- npm
+- The DSS backend running locally, unless using a configured remote API
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Install and run
 
-## Expanding the ESLint configuration
+From `thesis-dss-frontend/`:
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Open <http://localhost:5173>. Signed-out users are redirected to `/login`;
+after signing in or registering, the app opens `/upload`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+The Vite development server proxies `/api` requests to
+`http://localhost:8000` by default. Start the backend separately; see its
+[setup instructions](../thesis-dss-backend/README.md#local-setup).
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### Optional API URL
 
+For a backend hosted somewhere other than the Vite proxy target, create a
+`.env.local` file in this directory and set:
+
+```dotenv
+VITE_API_BASE_URL=https://your-backend.example.com
 ```
+
+Leave this unset for local development with the built-in `/api` proxy.
+Restart the Vite development server after changing environment variables.
+
+## Application routes
+
+| Route | Page |
+| --- | --- |
+| `/login` | Sign in or register; registration can create a company or join one |
+| `/upload` | Upload a CSV/Excel transaction file and map its columns |
+| `/clustering` | Compare RFM and LRFM segmentation |
+| `/fahp` | Calculate the configured hierarchical FAHP criteria weights |
+| `/vikor` | Rank marketing strategies for each customer cluster |
+| `/sensitivity` | Inspect ranking sensitivity for a selected cluster |
+| `/export` | Download results and save a completed analysis |
+| `/history` | Browse, inspect, and delete company analysis runs |
+| `/settings` | View company details, join code, and member list |
+
+All routes other than `/login` require an access token. The workflow requires
+a current analysis session, created by uploading a transaction file, for
+pipeline operations.
+
+## Frontend workflow and API
+
+The page sequence is:
+
+1. Select a CSV or Excel (`.csv`, `.xlsx`, or `.xls`) transaction file up to
+   50 MB and read its headers. Map customer ID, transaction date, and
+   transaction amount using dropdowns populated from the file; transaction ID
+   is optional. At least 10 customers must remain after preprocessing for
+   clustering.
+2. Run the clustering comparison.
+3. Calculate FAHP weights.
+4. Calculate VIKOR rankings.
+5. Review sensitivity results, export to Excel/JSON, or save the completed run
+   to history.
+
+The shared API client adds the JWT Bearer token, sends the current session ID
+where needed, handles API errors, and downloads export files. Authentication
+and session values are stored in browser `localStorage` so the user can
+navigate between workflow pages. The current upload file, column mapping,
+and raw preview are kept in app memory so they remain available while moving
+between routes; they are not written to browser storage and are cleared when
+the app is reloaded or signed out. Session identifiers are used internally
+for API requests but are not displayed in the interface.
+
+## Useful commands
+
+```bash
+npm run lint
+npm run build
+npm run preview
+```
+
+- `npm run lint` checks the frontend with ESLint.
+- `npm run build` runs the TypeScript project build and creates the Vite
+  production bundle in `dist/`.
+- `npm run preview` serves the built bundle locally for a production-build
+  check.
+
+## Main source layout
+
+```text
+src/
+  components/
+    common/     Shared workflow UI
+    layout/     Authenticated application layout and navigation
+    ui/         UI primitives
+  lib/          API client and authentication helpers
+  pages/        Login and DSS workflow pages
+  App.tsx       Route definitions and authentication guard
+  main.tsx      React entry point and BrowserRouter
+```
+
+## Configuration and deployment notes
+
+- The default local API proxy target is configured in `vite.config.ts`.
+- `VITE_API_BASE_URL` is a build-time public URL, not a place for secrets.
+- Configure the backend's `CORS_ORIGINS` to allow the deployed frontend
+  origin.
+- The frontend stores JWTs in browser `localStorage`. This is a practical
+  thesis-app choice, not a substitute for a production security review.
+- Serve the production build over HTTPS and use a backend configured for the
+  production environment before handling sensitive information.

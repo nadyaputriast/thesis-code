@@ -15,6 +15,7 @@ import {
   type SessionInfo,
   type VikorClusterEvaluation,
   type VikorResult,
+  type VikorScenarioResult,
 } from '@/lib/api'
 import { DataTable, ErrorNotice, PageHeading, Panel } from '@/components/common/WorkflowUI'
 import { criterionLabel, isVikorLeafSet } from '@/lib/criteria'
@@ -44,6 +45,15 @@ function clampPercent(value: number): number {
   return Math.min(100, Math.max(0, value))
 }
 
+/**
+ * Fallback for cached VIKOR results created before the backend recorded the
+ * headline (v, beta). Keep in sync with BASE_V/BASE_BETA in
+ * thesis-dss-backend/app/services/vikor_service.py. The warning in the result
+ * header makes it explicit that these are assumptions, not stored values.
+ */
+const FALLBACK_BASE_V = 0.5
+const FALLBACK_BASE_BETA = 0.7
+
 type UiError = { message: string; code: string | null; status: number }
 
 function toUiError(error: unknown): UiError {
@@ -56,6 +66,19 @@ function toUiError(error: unknown): UiError {
 
 function isSessionExpired(error: UiError): boolean {
   return error.code === 'session_expired' || error.status === 410
+}
+
+function scenarioErrorMessage(error: UiError): string {
+  if (error.code === 'result_not_ready') {
+    return 'Sapuan skenario belum tersedia untuk sesi ini. Hitung ulang VIKOR untuk membangun cache.'
+  }
+  if (error.code === 'invalid_scenario') {
+    return 'Skenario v/β tidak valid. Gunakan kelipatan 0,1 antara 0 dan 1.'
+  }
+  if (error.code === 'invalid_cache') {
+    return 'Cache VIKOR tidak konsisten. Hitung ulang VIKOR untuk memperbaikinya.'
+  }
+  return error.message
 }
 
 /**
@@ -194,8 +217,9 @@ function ClusterProfile({
   return (
     <Panel title="Profil centroid cluster">
       <p className="mb-4 text-xs leading-5 text-slate-500">
-        Dinormalisasi min–max terhadap seluruh dataset (0 = minimum global, 1 = maksimum
-        global). Ini adalah karakteristik segmen, bukan skor kualitas.
+        Setiap nilai adalah fraksi pelanggan dengan nilai fitur di bawah atau sama dengan
+        centroid (0 = tidak ada, 1 = seluruh populasi). Ini adalah karakteristik segmen,
+        bukan skor kualitas.
       </p>
       <div className="space-y-3">
         {cluster.centroid_norm.map((value, index) => (
@@ -262,9 +286,9 @@ function StabilityPanel({
         <div className="mt-2 space-y-2 text-xs leading-5 text-slate-500">
           <p>
             Referensinya adalah <strong>peringkat VIKOR dasar</strong> pada v ={' '}
-            {format(baselineV, 1)}, β = {format(baselineBeta, 1)}. Ini bukan peringkat β = 0.5
-            yang ditampilkan di halaman ini, jadi perubahan posisi teratas di sini tidak berarti
-            halaman ini tidak konsisten.
+            {format(baselineV, 1)}, β = {format(baselineBeta, 1)}. Ini bukan peringkat skenario
+            yang sedang ditampilkan di halaman ini, jadi perubahan posisi teratas di sini tidak
+            berarti halaman ini tidak konsisten.
           </p>
           <p>
             Nama teknis: TRS penuh = {formatPercent(trsFull)}; TRS unik ={' '}
@@ -306,6 +330,14 @@ function VikorWorkspace({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const clusterDetailRef = useRef<HTMLDivElement | null>(null)
+  const [scenarioV, setScenarioV] = useState(FALLBACK_BASE_V)
+  const [scenarioBeta, setScenarioBeta] = useState(FALLBACK_BASE_BETA)
+  const [scenarioResult, setScenarioResult] = useState<VikorScenarioResult | null>(null)
+  const [scenarioLoading, setScenarioLoading] = useState(false)
+  const [scenarioError, setScenarioError] = useState('')
+  /** Base scenario of recommended_ranking; old cached results use the fallbacks. */
+  const baseV = result?.v ?? FALLBACK_BASE_V
+  const baseBeta = result?.beta ?? FALLBACK_BASE_BETA
 
   /**
    * Selecting a cluster from the "All clusters" table used to update state
@@ -347,6 +379,8 @@ function VikorWorkspace({
           setResult(vikorData)
           setResultSource('cached')
           setSelectedCluster(vikorData.cluster_evaluations[0]?.cluster_index ?? 0)
+          setScenarioV(vikorData.v ?? FALLBACK_BASE_V)
+          setScenarioBeta(vikorData.beta ?? FALLBACK_BASE_BETA)
         }
 
         setStatus('ready')
@@ -369,6 +403,72 @@ function VikorWorkspace({
     }
   }, [sessionId, onExpired, onValidSession])
 
+  /**
+   * The backend caches all 121 (v, beta) scenarios during the VIKOR run, so
+   * moving the sliders is a cache read rather than a recalculation. Debounce
+   * the request so a drag does not fire one call per pixel.
+   */
+  useEffect(() => {
+    if (!result || (scenarioV === baseV && scenarioBeta === baseBeta)) return
+
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      if (cancelled) return
+      setScenarioLoading(true)
+      setScenarioError('')
+      void (async () => {
+        try {
+          const query = new URLSearchParams({
+            session_id: sessionId,
+            v: scenarioV.toFixed(1),
+            beta: scenarioBeta.toFixed(1),
+          })
+          const data = await apiRequest<VikorScenarioResult>(
+            `/api/vikor/scenario/all?${query.toString()}`,
+          )
+          if (!cancelled) setScenarioResult(data)
+        } catch (loadError: unknown) {
+          if (cancelled) return
+          const uiError = toUiError(loadError)
+          if (isSessionExpired(uiError)) {
+            onExpired()
+            return
+          }
+          setScenarioError(scenarioErrorMessage(uiError))
+        } finally {
+          if (!cancelled) setScenarioLoading(false)
+        }
+      })()
+    }, 250)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [result, scenarioV, scenarioBeta, baseV, baseBeta, sessionId, onExpired])
+
+  const updateScenarioV = useCallback((value: number) => {
+    setScenarioV(value)
+    if (value === baseV && scenarioBeta === baseBeta) {
+      setScenarioResult(null)
+      setScenarioLoading(false)
+    } else {
+      setScenarioLoading(true)
+    }
+    setScenarioError('')
+  }, [baseV, baseBeta, scenarioBeta])
+
+  const updateScenarioBeta = useCallback((value: number) => {
+    setScenarioBeta(value)
+    if (scenarioV === baseV && value === baseBeta) {
+      setScenarioResult(null)
+      setScenarioLoading(false)
+    } else {
+      setScenarioLoading(true)
+    }
+    setScenarioError('')
+  }, [baseV, baseBeta, scenarioV])
+
   // The backend keys the eight decision-matrix columns by label. A custom FAHP
   // leaf set is a valid result, but it cannot be combined with the fixed matrix.
   const fahpCompatible = Boolean(fahp && isVikorLeafSet(fahp.criteria_labels))
@@ -383,8 +483,15 @@ function VikorWorkspace({
     const release = beginTask('Memeringkatkan strategi dengan VIKOR…')
 
     try {
+      // Recompute the headline at the beta it is already labelled with. The
+      // slider's exploratory beta is intentionally not used here: changing it
+      // must not silently move the base result or the exported ranking.
+      const query = new URLSearchParams({
+        session_id: sessionId,
+        beta: baseBeta.toFixed(1),
+      })
       const data = await apiRequest<VikorResult>(
-        `/api/vikor/calculate?session_id=${encodeURIComponent(sessionId)}`,
+        `/api/vikor/calculate?${query.toString()}`,
         { method: 'POST' },
       )
 
@@ -393,6 +500,11 @@ function VikorWorkspace({
       setResult(data)
       setResultSource('fresh')
       setSelectedCluster(data.cluster_evaluations[0]?.cluster_index ?? 0)
+      setScenarioV(data.v ?? FALLBACK_BASE_V)
+      setScenarioBeta(data.beta ?? FALLBACK_BASE_BETA)
+      setScenarioResult(null)
+      setScenarioError('')
+      setScenarioLoading(false)
       updatePipelineStep('vikor', 'done')
 
       window.requestAnimationFrame(() => {
@@ -411,13 +523,17 @@ function VikorWorkspace({
         onExpired()
         return
       }
+      if (uiError.code === 'invalid_scenario') {
+        setError('Parameter β tidak valid. Gunakan kelipatan 0,1 antara 0 dan 1.')
+        return
+      }
 
       setError(uiError.message)
     } finally {
       release()
       setBusy(false)
     }
-  }, [busy, status, canRun, sessionId, onExpired])
+  }, [busy, status, canRun, sessionId, onExpired, baseBeta])
 
   const topWeights = useMemo(() => {
     if (!fahp) return []
@@ -427,7 +543,46 @@ function VikorWorkspace({
       .slice(0, 3)
   }, [fahp])
 
-  const clusters = result?.cluster_evaluations ?? []
+  /**
+   * The scenario endpoint returns only the ranking and compromise set; the
+   * centroid and stability evidence stay in the base result. Merge by
+   * alternative_index so labels do not disappear when the slider is moved.
+   */
+  const clusters = useMemo<VikorClusterEvaluation[]>(() => {
+    const base = result?.cluster_evaluations ?? []
+    if (!scenarioResult || (scenarioResult.v === baseV && scenarioResult.beta === baseBeta)) return base
+
+    const scenarioByCluster = new Map(
+      scenarioResult.cluster_evaluations.map((evaluation) => [evaluation.cluster_index, evaluation]),
+    )
+
+    return base.map((cluster) => {
+      const scenario = scenarioByCluster.get(cluster.cluster_index)
+      if (!scenario) return cluster
+
+      const labels = new Map(
+        cluster.recommended_ranking.map((entry) => [entry.alternative_index, entry.alternative_label]),
+      )
+
+      return {
+        ...cluster,
+        recommended_ranking: scenario.full_ranking.map((entry) => ({
+          ...entry,
+          alternative_label: labels.get(entry.alternative_index) ?? null,
+        })),
+        valid_compromise_solutions: scenario.compromise_solutions,
+      }
+    })
+  }, [result, scenarioResult, baseV, baseBeta])
+
+  /**
+   * While a new scenario is loading, keep showing the last loaded one so the
+   * ranking and the displayed v/beta stay in sync. The slider position and the
+   * "Memuat skenario…" indicator make the pending update explicit.
+   */
+  const displayedV = scenarioResult?.v ?? baseV
+  const displayedBeta = scenarioResult?.beta ?? baseBeta
+
   const activeCluster = clusters.find((cluster) => cluster.cluster_index === selectedCluster)
     ?? clusters[0]
     ?? null
@@ -517,9 +672,10 @@ function VikorWorkspace({
               setiap strategi (Tabel 7.3) ke centroid segmen.
             </p>
             <p className="mt-2 text-sm text-slate-600">
-              Indeks kompromi memakai v = 0.5 (aturan mayoritas) dan β = 0.5 (bobot kedekatan
-              cluster). β adalah pilihan pemodelan tetap, bukan bobot turunan FAHP; sapuan
-              sensitivitas menguji kedua parameter.
+              Indeks kompromi memakai v = {format(baseV, 1)} (aturan mayoritas) dan β ={' '}
+              {format(baseBeta, 1)} (bobot kedekatan cluster). β adalah pilihan pemodelan tetap,
+              bukan bobot turunan FAHP. Setelah hasil tersedia, panel skenario memungkinkan Anda
+              menjelajahi kombinasi lain tanpa menghitung ulang pipeline.
             </p>
 
             {(!clustering || !fahp) && (
@@ -566,14 +722,89 @@ function VikorWorkspace({
                     ? 'Dimuat dari hasil tersimpan untuk sesi ini. Hitung ulang untuk menggantinya.'
                     : 'Dihitung dari hasil clustering dan FAHP saat ini.'}
                 </p>
+                {resultSource === 'cached' && (result.v == null || result.beta == null) && (
+                  <p className="mt-1 text-xs text-amber-700">
+                    Hasil tersimpan ini dibuat sebelum skenario dasar dicatat. Nilai yang
+                    tidak tersedia memakai bawaan v = {format(FALLBACK_BASE_V, 1)} dan β ={' '}
+                    {format(FALLBACK_BASE_BETA, 1)}; hitung ulang VIKOR untuk memastikannya.
+                  </p>
+                )}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-4">
                 <Metric label="Cluster" value={result.total_clusters} />
                 <Metric label="Strategi" value={ranking.length} />
-                <Metric label="v (mayoritas)" value="0.50" />
-                <Metric label="β (komponen cluster)" value="0.50" />
+                <Metric label="v (mayoritas)" value={format(displayedV, 2)} />
+                <Metric label="β (komponen cluster)" value={format(displayedBeta, 2)} />
               </div>
+
+              <Panel title="Jelajahi skenario v dan β">
+                <p className="text-sm leading-6 text-slate-600">
+                  Hasil utama dihitung pada v = {format(baseV, 1)} dan β = {format(baseBeta, 1)}.
+                  Geser kedua parameter untuk melihat peringkat pada skenario lain dari sapuan
+                  121 kombinasi yang sudah tersimpan. Perubahan di sini hanya membaca cache;
+                  pipeline tidak dihitung ulang, dan hasil yang diekspor tetap memakai skenario
+                  utama.
+                </p>
+                <div className="mt-4 grid gap-5 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="flex items-center justify-between text-sm font-medium text-slate-700">
+                      <span>v (bobot mayoritas)</span>
+                      <span className="font-mono text-slate-900">{format(scenarioV, 1)}</span>
+                    </span>
+                    <input
+                      aria-label="v (bobot mayoritas)"
+                      className="mt-2 w-full cursor-pointer accent-blue-700"
+                      max={1}
+                      min={0}
+                      onChange={(event) => updateScenarioV(Number(event.target.value))}
+                      step={0.1}
+                      type="range"
+                      value={scenarioV}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="flex items-center justify-between text-sm font-medium text-slate-700">
+                      <span>β (komponen cluster)</span>
+                      <span className="font-mono text-slate-900">{format(scenarioBeta, 1)}</span>
+                    </span>
+                    <input
+                      aria-label="β (komponen cluster)"
+                      className="mt-2 w-full cursor-pointer accent-blue-700"
+                      max={1}
+                      min={0}
+                      onChange={(event) => updateScenarioBeta(Number(event.target.value))}
+                      step={0.1}
+                      type="range"
+                      value={scenarioBeta}
+                    />
+                  </label>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                  {scenarioLoading && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+                      Memuat skenario…
+                    </span>
+                  )}
+                  {!scenarioLoading && scenarioResult && (
+                    <span>
+                      Menampilkan skenario v = {format(displayedV, 1)}, β ={' '}
+                      {format(displayedBeta, 1)}.
+                    </span>
+                  )}
+                  {!scenarioLoading && !scenarioResult && (
+                    <span>
+                      Menampilkan hasil utama v = {format(baseV, 1)}, β = {format(baseBeta, 1)}.
+                    </span>
+                  )}
+                </div>
+                {scenarioError && (
+                  <div className="mt-3">
+                    <ErrorNotice message={scenarioError} />
+                  </div>
+                )}
+              </Panel>
 
               <Panel title="Pilih cluster">
                 <div className="flex flex-wrap gap-2">
@@ -617,16 +848,17 @@ function VikorWorkspace({
                 >
                   <Panel title={`Cluster ${activeCluster.cluster_index + 1} · peringkat kompromi`}>
                     <p className="mb-3 text-xs leading-5 text-slate-500">
-                      Q = (1 − β)·Q<sub>base</sub> + β·d(strategi, centroid), dengan v = 0.5 dan
-                      β = 0.5. Q lebih kecil lebih baik. d adalah jarak Euclidean ternormalisasi
-                      dari profil target strategi ke centroid cluster ini.
+                      Q = (1 − β)·Q<sub>base</sub> + β·d(strategi, centroid), dengan v ={' '}
+                      {format(displayedV, 1)} dan β = {format(displayedBeta, 1)}. Q lebih kecil
+                      lebih baik. d adalah jarak Euclidean ternormalisasi dari profil target
+                      strategi ke centroid cluster ini.
                     </p>
 
                     <RankingTable cluster={activeCluster} />
 
                     <p className="mt-3 text-xs leading-5 text-slate-500">
                       Q<sub>base</sub> memakai S (jarak terbobot ke ideal) dan R (kriteria tunggal
-                      terburuk). Komponen cluster 0.5 adalah pilihan pemodelan tetap, bukan bobot
+                      terburuk). Komponen cluster β adalah pilihan pemodelan tetap, bukan bobot
                       FAHP.
                     </p>
                   </Panel>
@@ -669,14 +901,14 @@ function VikorWorkspace({
                           validSet.length === 1 ? 'text-emerald-700' : 'text-amber-700'
                         }`}
                       >
-                        Validitas diuji pada Q termodifikasi (v = 0.5, β = 0.5); S dan R tetap
-                        menjadi ukuran VIKOR dasar.
+                        Validitas diuji pada Q termodifikasi (v = {format(displayedV, 1)}, β ={' '}
+                        {format(displayedBeta, 1)}); S dan R tetap menjadi ukuran VIKOR dasar.
                       </p>
                     </div>
                   ) : (
                     <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
                       Tidak ada alternatif yang lolos pemeriksaan kompromi. Ini seharusnya tidak
-                      terjadi dengan input default; jalankan ulang analisis.
+                      terjadi dengan input bawaan; jalankan ulang analisis.
                     </div>
                   )}
 
@@ -698,7 +930,14 @@ function VikorWorkspace({
 
               <Panel title="Semua cluster">
                 <DataTable
-                  headers={['Cluster', 'Strategi #1', 'Himpunan kompromi', '#1 tetap', 'Tampilan unik', '']}
+                  headers={[
+                    'Cluster',
+                    'Strategi #1',
+                    'Himpunan kompromi',
+                    'TRS penuh (basis)',
+                    'TRS unik (basis)',
+                    '',
+                  ]}
                   rows={clusters.map((cluster) => {
                     const top = cluster.recommended_ranking[0]
 
@@ -731,6 +970,11 @@ function VikorWorkspace({
                     ]
                   })}
                 />
+                <p className="mt-2 text-xs text-slate-500">
+                  Kolom “TRS penuh (basis)” dan “TRS unik (basis)” mengacu pada sapuan 121
+                  skenario terhadap peringkat referensi β = 0, bukan pada skenario yang sedang
+                  dipilih pada penggeser.
+                </p>
               </Panel>
 
               <Panel title="Langkah berikutnya">

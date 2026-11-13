@@ -344,8 +344,9 @@ function SensitivityWorkspace({
                       <strong className="text-slate-900">{topChangedCount}</strong> skenario.
                     </p>
                     <p className="mt-2 text-xs leading-5 text-slate-500">
-                      Peringkat VIKOR utama memakai β = 0.5. Referensi ini sengaja memakai
-                      β = {format(report.baseline_beta, 1)} agar metrik stabilitas mengukur
+                      Peringkat VIKOR utama memakai β pilihan pemodelan (bawaan 0,7).
+                      Referensi ini sengaja memakai β = {format(report.baseline_beta, 1)}{' '}
+                      agar metrik stabilitas mengukur
                       peringkat VIKOR murni tanpa komponen jarak cluster; perbedaan #1 di sini
                       memang diharapkan, bukan kontradiksi.
                     </p>

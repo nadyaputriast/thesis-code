@@ -100,14 +100,27 @@ export const MODEL_FEATURES: Record<'RFM' | 'LRFM', readonly FeatureMeta[]> = {
 export function featureTiers(values: number[], lowerIsBetter: boolean): number[] {
   const n = values.length
   const tiers = new Array<number>(n).fill(1)
-  if (n === 0) return tiers
+  if (n === 1) return tiers
 
   const ranked = values
     .map((value, index) => ({ value, index }))
     .sort((left, right) => (lowerIsBetter ? left.value - right.value : right.value - left.value))
 
+  // Equal values must receive the same tier. Using the raw sort position
+  // labelled identical clusters as best/middle/worst depending on input order.
+  // Average the positions inside each tie group before splitting into thirds.
+  const positionByRank = new Array<number>(n)
+  let start = 0
+  while (start < n) {
+    let end = start
+    while (end + 1 < n && ranked[end + 1].value === ranked[start].value) end += 1
+    const average = (start + end) / 2
+    for (let rank = start; rank <= end; rank += 1) positionByRank[rank] = average / (n - 1)
+    start = end + 1
+  }
+
   ranked.forEach((entry, rank) => {
-    const position = n === 1 ? 0 : rank / (n - 1)
+    const position = positionByRank[rank]
     tiers[entry.index] = position < 1 / 3 ? 0 : position >= 2 / 3 ? 2 : 1
   })
 

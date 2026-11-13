@@ -386,14 +386,14 @@ export type VikorRankingEntry = {
   alternative_label: string | null
   /** 1 = lowest Q. */
   rank: number
-  /** Modified Q at v=0.5, beta=0.5. */
+  /** Modified Q at the scenario that produced this ranking. */
   Q: number
   is_valid_compromise: boolean
 }
 
 export type VikorClusterEvaluation = {
   cluster_index: number
-  /** Min-max normalized centroid of this cluster (global data_min/data_max). */
+  /** Percentile-rank normalized centroid (against the customer population). */
   centroid_norm: number[]
   /** Normalized Euclidean distance from each strategy target to this centroid. */
   strategy_distances: number[]
@@ -406,7 +406,7 @@ export type VikorClusterEvaluation = {
     trs_unique_percent: number
     /**
      * The ranking TRS is measured against. It is the base VIKOR ranking at
-     * v=0.5, beta=0.0 -- NOT the beta=0.5 result in this same object.
+     * v=0.5, beta=0.0 -- NOT the recommended_ranking in this same object.
      */
     baseline_v: number
     baseline_beta: number
@@ -415,8 +415,37 @@ export type VikorClusterEvaluation = {
 
 export type VikorResult = {
   status?: string
+  /** Base scenario that produced recommended_ranking. Missing on old cached results. */
+  v?: number
+  beta?: number
   total_clusters: number
   cluster_evaluations: VikorClusterEvaluation[]
+}
+
+/** One row of a cached (v, beta) scenario; labels are resolved client-side. */
+export type VikorScenarioRankingEntry = {
+  alternative_index: number
+  rank: number
+  Q: number
+  is_valid_compromise: boolean
+}
+
+export type VikorScenarioClusterEvaluation = {
+  cluster_index: number
+  v: number
+  beta: number
+  strategy_distances: number[]
+  top_1_alternative_index: number
+  top_1_alternative_label: string | null
+  full_ranking: VikorScenarioRankingEntry[]
+  compromise_solutions: number[]
+}
+
+export type VikorScenarioResult = {
+  v: number
+  beta: number
+  total_clusters: number
+  cluster_evaluations: VikorScenarioClusterEvaluation[]
 }
 
 export type SensitivityResult = {

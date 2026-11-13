@@ -190,10 +190,13 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
           })
         } else if (isRegistering && response.status === 409) {
           if (/email domain is not configured/i.test(responseError)) {
-            setFieldErrors({
-              joinCode:
-                'Domain email perusahaan ini belum dikonfigurasi. Hubungi administrator perusahaan Anda.',
-            })
+            const message =
+              'Domain email perusahaan ini belum dikonfigurasi. Hubungi administrator perusahaan Anda.'
+            // The join-code field only exists in join mode. In create mode the
+            // error used to be written to fieldErrors.joinCode and silently
+            // rendered nowhere, leaving the user with no explanation.
+            if (registerMode === 'join') setFieldErrors({ joinCode: message })
+            else setError(message)
           } else if (registerMode === 'create' && /company.?name/i.test(responseError)) {
             setFieldErrors({
               companyName:
