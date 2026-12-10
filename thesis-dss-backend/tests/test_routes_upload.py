@@ -124,6 +124,48 @@ def test_upload_rejects_an_invalid_mapping_without_consuming_staging(client):
     assert staging_store.peek(staging_id, 1) is not None
 
 
+TYPED_CSV = (
+    "Transaction ID,Customer ID,Transaction Date,Transaction Amount,Transaction Type\n"
+    "T1,C1,2025-01-02,100.50,Purchase\n"
+    "T2,C2,2025-01-03,220.00,Refund\n"
+    "T3,C1,2025-02-04,75.25,Purchase\n"
+    "T4,C3,2025-02-05,310.00,Withdrawal\n"
+).encode("utf-8")
+
+
+def test_upload_stores_the_transaction_type_selection(client):
+    staging_id = _inspect(client, TYPED_CSV, "typed.csv").json()["staging_id"]
+
+    response = _upload_staged(
+        client,
+        staging_id,
+        transaction_type_field="Transaction Type",
+        transaction_type_values="Purchase, Refund",
+    )
+
+    assert response.status_code == 200, response.text
+    field_mapping = response.json()["field_mapping"]
+    assert field_mapping["transaction_type_field"] == "Transaction Type"
+    assert field_mapping["transaction_type_values"] == ["Purchase", "Refund"]
+    assert "Transaction Type" in response.json()["quality"]["kept_columns"]
+
+    sid = response.json()["session_id"]
+    records = session_store.get(sid, "raw_records")
+    assert records[0]["Transaction Type"] == "Purchase"
+
+
+def test_upload_rejects_a_type_column_that_is_the_amount_column(client):
+    staging_id = _inspect(client, TYPED_CSV, "typed.csv").json()["staging_id"]
+
+    response = _upload_staged(
+        client, staging_id, transaction_type_field="Transaction Amount"
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_mapping"
+    assert "transaction type column must be different" in response.json()["detail"]
+
+
 def test_upload_rejects_unknown_staging_id(client):
     response = _upload_staged(client, "no-such-staging-id")
 

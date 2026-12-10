@@ -173,7 +173,8 @@ def test_execute_pipeline_exposes_trs_baseline_and_caches_sweep():
       - every cluster exposes sensitivity_analysis.baseline_v/baseline_beta,
         and that baseline is the base VIKOR ranking at (0.5, 0.0) -- not the
         beta=0.7 result the ranking table shows;
-      - the recommended ranking at (0.5, 0.7) is the same scenario the sweep
+      - the recommended ranking at the requested (0.5, 0.7) is the same
+        scenario the sweep
         contains, so the UI's heatmap and ranking table cannot disagree;
       - valid_compromise_solutions is a set of alternative indices that
         exactly matches the is_valid_compromise flags;
@@ -191,11 +192,6 @@ def test_execute_pipeline_exposes_trs_baseline_and_caches_sweep():
         ])
         data_min = np.zeros(3)
         data_max = np.ones(3)
-        data_distribution = [
-            np.linspace(0.0, 1.0, 101),
-            np.linspace(0.0, 1.0, 101),
-            np.linspace(0.0, 1.0, 101),
-        ]
         target_vectors = np.array(metadata_repo.get_target_vectors_matrix("RFM"), dtype=float)
         labels = list(metadata_repo.VIKOR_STRATEGY_LABELS)
 
@@ -208,8 +204,8 @@ def test_execute_pipeline_exposes_trs_baseline_and_caches_sweep():
             target_vectors=target_vectors,
             data_min=data_min,
             data_max=data_max,
-            data_distribution=data_distribution,
             alternative_labels=labels,
+            beta=0.7,
         )
 
         evaluations = result["cluster_evaluations"]
@@ -280,7 +276,6 @@ def test_execute_pipeline_selects_requested_beta():
         target_vectors = np.array(
             metadata_repo.get_target_vectors_matrix("RFM"), dtype=float
         )
-        data_distribution = [np.linspace(0.0, 1.0, 101) for _ in range(3)]
 
         result = VikorService.execute_pipeline(
             session_id=session_id,
@@ -291,7 +286,6 @@ def test_execute_pipeline_selects_requested_beta():
             target_vectors=target_vectors,
             data_min=np.zeros(3),
             data_max=np.ones(3),
-            data_distribution=data_distribution,
             alternative_labels=list(metadata_repo.VIKOR_STRATEGY_LABELS),
             beta=0.0,
         )

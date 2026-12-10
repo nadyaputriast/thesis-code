@@ -1,0 +1,7 @@
+# Local credentials and datasets that must never be committed.
+kaggle.json
+spending_data.csv
+
+# Local environment files at the repository root.
+.env
+.env.local

@@ -1,4 +1,4 @@
-"""
+﻿"""
 Shared pytest fixtures.
 
 Everything here is deliberately side-effect free outside the test process:
@@ -133,6 +133,8 @@ def clustering_result():
             "kept_rows": 6,
             "dropped_rows": 0,
             "dedupe_key": "all_columns",
+            "transaction_type_filtered": 0,
+            "rows_after_transaction_filter": 6,
         },
         "winning_model": "RFM",
         "winning_k": 2,
@@ -140,13 +142,11 @@ def clustering_result():
         "centroids_raw": [[10.0, 2.0, 100.0], [90.0, 8.0, 900.0]],
         "data_min": [10.0, 2.0, 100.0],
         "data_max": [90.0, 8.0, 900.0],
-        "data_distribution": [
-            [10.0, 50.0, 90.0],
-            [2.0, 5.0, 8.0],
-            [100.0, 500.0, 900.0],
-        ],
         "preprocessing": {
             "input_transaction_count": 6,
+            "selected_transaction_count": 6,
+            "transaction_type_filtered_count": 0,
+            "transaction_filter": None,
             "valid_transaction_count": 6,
             "duplicate_transaction_count": 0,
             "unique_transaction_count": 6,
@@ -169,6 +169,10 @@ def clustering_result():
         },
         "rfm_details": {
             "optimal_k": 2,
+            "elbow_k": 2,
+            "k_best_silhouette": 2,
+            "k_selection_rule": "silhouette",
+            "silhouette_curve": [{"k": 2, "silhouette": 0.5, "sampled": False}],
             "silhouette_score": 0.5,
             "silhouette_sampled": False,
             "silhouette_sample_size": None,
@@ -191,6 +195,10 @@ def clustering_result():
         },
         "lrfm_details": {
             "optimal_k": 2,
+            "elbow_k": 2,
+            "k_best_silhouette": 2,
+            "k_selection_rule": "silhouette",
+            "silhouette_curve": [{"k": 2, "silhouette": 0.4, "sampled": False}],
             "silhouette_score": 0.4,
             "silhouette_sampled": False,
             "silhouette_sample_size": None,

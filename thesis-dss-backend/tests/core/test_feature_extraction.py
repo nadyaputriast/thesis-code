@@ -10,6 +10,7 @@ import sys
 import os
 from datetime import datetime
 import numpy as np
+import warnings
 
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))
 if project_root not in sys.path:
@@ -199,11 +200,13 @@ def test_negative_recency_can_be_suppressed():
     records = [
         {"cust": "A", "date": "2024-06-01", "amt": "100"},
     ]
-    X, customer_ids = extract_rfm(
-        records, customer_id_field="cust", date_field="date",
-        amount_field="amt", reference_date="2024-01-01",
-        raise_on_negative_recency=False
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        X, customer_ids = extract_rfm(
+            records, customer_id_field="cust", date_field="date",
+            amount_field="amt", reference_date="2024-01-01",
+            raise_on_negative_recency=False
+        )
     expected_recency = (datetime(2024, 1, 1) - datetime(2024, 6, 1)).days  # negative
     ok = assert_close(X[0, 0], expected_recency, 1e-9,
                        f"negative Recency computed correctly when suppressed (expected {expected_recency})")

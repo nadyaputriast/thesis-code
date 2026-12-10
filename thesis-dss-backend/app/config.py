@@ -33,6 +33,11 @@ def _get_cors_origins() -> List[str]:
     )
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
+def _get_csv_list(name: str, default: str) -> List[str]:
+    """Comma-separated env var -> list of non-empty, whitespace-trimmed values."""
+    raw = os.getenv(name, default)
+    return [value.strip() for value in raw.split(",") if value.strip()]
+
 class Settings:
     def __init__(self):
         self.APP_NAME = os.getenv("APP_NAME", "thesis-dss-backend")
@@ -58,6 +63,15 @@ class Settings:
         # -- Clustering ---------------------------------------------------
         self.CLUSTERING_K_MIN: int = int(os.getenv("CLUSTERING_K_MIN", "3"))
         self.CLUSTERING_K_MAX: int = int(os.getenv("CLUSTERING_K_MAX", "10"))
+        # How the final k is picked from the elbow sweep:
+        #   "silhouette" (default) = argmax of the mean silhouette over the
+        #       searched range. This is what the thesis notebook does: it
+        #       reports the elbow k (6 for RFM on the thesis data) but selects
+        #       k=3, the silhouette maximum.
+        #   "elbow" = the chord-distance elbow detector (previous behaviour).
+        self.CLUSTERING_K_SELECTION: str = os.getenv(
+            "CLUSTERING_K_SELECTION", "silhouette"
+        ).strip().lower()
         self.CLUSTERING_N_INIT: int = int(os.getenv("CLUSTERING_N_INIT", "10"))
         self.CLUSTERING_PARALLEL_MODELS: bool = os.getenv(
             "CLUSTERING_PARALLEL_MODELS", "true"
@@ -68,6 +82,23 @@ class Settings:
         self.SILHOUETTE_SAMPLE_SIZE: int = int(
             os.getenv("SILHOUETTE_SAMPLE_SIZE", "10000")
         )
+
+        # -- Transaction selection ---------------------------------------
+        # Default values kept by the transaction-type filter when the client
+        # maps a type column but does not name the values. "Purchase" matches
+        # the thesis notebook (only spending is clustered).
+        self.TRANSACTION_TYPE_VALUES: List[str] = _get_csv_list(
+            "TRANSACTION_TYPE_VALUES", "Purchase"
+        )
+        # What to do with those values:
+        #   "include" (default) = analyse ONLY these transaction types.
+        #   "exclude"           = analyse everything EXCEPT these types.
+        # This is only the fallback; the upload screen sends the user's choice
+        # explicitly. It is configurable so a deployment can switch the default
+        # without a code change.
+        self.TRANSACTION_TYPE_MODE: str = os.getenv(
+            "TRANSACTION_TYPE_MODE", "include"
+        ).strip().lower()
 
         self._validate()
     
@@ -90,6 +121,26 @@ class Settings:
             raise RuntimeError(
 				f"ENVIRONMENT='{self.ENVIRONMENT}' is not valid. Must be one of {_VALID_ENVIRONMENTS}. Check your .env file."
 			)
+
+        if self.CLUSTERING_K_SELECTION not in {"silhouette", "elbow"}:
+            raise RuntimeError(
+                f"CLUSTERING_K_SELECTION='{self.CLUSTERING_K_SELECTION}' is not valid. "
+                f"Must be 'silhouette' or 'elbow'."
+            )
+
+        if not self.TRANSACTION_TYPE_VALUES:
+            raise RuntimeError(
+                "TRANSACTION_TYPE_VALUES is empty. Set at least one value "
+                "(e.g. TRANSACTION_TYPE_VALUES=Purchase), or leave it unset to "
+                "use the default 'Purchase'."
+            )
+
+        if self.TRANSACTION_TYPE_MODE not in {"include", "exclude"}:
+            raise RuntimeError(
+                f"TRANSACTION_TYPE_MODE='{self.TRANSACTION_TYPE_MODE}' is not valid. "
+                f"Must be 'include' (analyse only the listed types) or 'exclude' "
+                f"(analyse everything except the listed types)."
+            )
         
         if not self.CORS_ORIGINS:
             raise RuntimeError(

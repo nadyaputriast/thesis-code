@@ -555,7 +555,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
         </Card>
 
         <footer className="mt-5 flex items-center justify-between text-xs text-slate-400">
-          <span>Pendukung keputusan akademik</span>
+          <span>Pendukung keputusan pemasaran</span>
           <span className="font-mono tracking-wide">DSS / 01</span>
         </footer>
       </div>

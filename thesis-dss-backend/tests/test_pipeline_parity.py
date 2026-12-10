@@ -56,7 +56,6 @@ def _jsonable_clustering(result):
         "centroids_raw": result["centroids_raw"].tolist(),
         "data_min": result["data_min"].tolist(),
         "data_max": result["data_max"].tolist(),
-        "data_distribution": [arr.tolist() for arr in result["data_distribution"]],
     }
 
 

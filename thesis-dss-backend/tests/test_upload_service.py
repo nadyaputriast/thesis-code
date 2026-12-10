@@ -191,7 +191,9 @@ def test_inspect_file_profiles_previews_and_stages():
         "date_field": "Transaction Date",
         "amount_field": "Transaction Amount",
         "transaction_id_field": "Transaction ID",
+        "transaction_type_field": None,
     }
+    assert result["transaction_type_values"] == []
     assert result["date_format_detected"] == "ISO8601"
     assert "auto" in result["supported_date_formats"]
 
@@ -351,6 +353,88 @@ def test_build_session_payload_summary_includes_preview_and_filename():
     assert summary["n_rows"] == 3
     assert summary["n_columns"] == 5
     assert len(summary["preview"]) == 3
+
+
+# ------------------------------------------------- transaction type selection
+
+def _typed_df() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "cid": ["C1", "C2", "C3", "C4"],
+            "date": ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"],
+            "amount": [10.0, 20.0, 30.0, 40.0],
+            "txn": ["T1", "T2", "T3", "T4"],
+            "type": ["Purchase", "Refund", "Purchase", "Withdrawal"],
+        }
+    )
+
+
+def test_inspect_file_suggests_and_lists_the_transaction_type_column():
+    payload = (
+        "Transaction ID,Customer ID,Transaction Date,Transaction Amount,Transaction Type\n"
+        "T1,C1,2025-01-01,10,Purchase\n"
+        "T2,C2,2025-01-02,20,Refund\n"
+        "T3,C3,2025-01-03,30,Purchase\n"
+    ).encode("utf-8")
+
+    result = UploadService.inspect_file(payload, "typed.csv", company_id=1)
+
+    assert result["suggested_mapping"]["transaction_type_field"] == "Transaction Type"
+    assert result["transaction_type_values"] == ["Purchase", "Refund"]
+
+
+def test_inspect_file_does_not_suggest_a_free_text_column_as_type():
+    payload = (
+        "Transaction ID,Customer ID,Transaction Date,Transaction Amount,Type\n"
+        + "\n".join(
+            f"T{i},C{i},2025-01-01,10,kind-{i}" for i in range(30)
+        )
+        + "\n"
+    ).encode("utf-8")
+
+    result = UploadService.inspect_file(payload, "freetext.csv", company_id=1)
+
+    assert result["suggested_mapping"]["transaction_type_field"] is None
+    assert result["transaction_type_values"] == []
+
+
+def test_build_session_payload_keeps_the_type_column_and_defaults_to_purchase():
+    records, summary, quality, _ = _build(
+        _staged(_typed_df()), transaction_type_field="type"
+    )
+
+    assert "type" in records[0]
+    assert "type" in quality["kept_columns"]
+    assert summary["field_mapping"]["transaction_type_field"] == "type"
+    assert summary["field_mapping"]["transaction_type_values"] == ["Purchase"]
+
+
+def test_build_session_payload_accepts_explicit_type_values():
+    _, summary, _, _ = _build(
+        _staged(_typed_df()),
+        transaction_type_field="type",
+        transaction_type_values=["Purchase", "Refund"],
+    )
+    assert summary["field_mapping"]["transaction_type_values"] == ["Purchase", "Refund"]
+
+
+def test_build_session_payload_rejects_type_column_overlapping_required():
+    with pytest.raises(ValueError, match="transaction type column must be different"):
+        _build(_staged(_typed_df()), transaction_type_field="amount")
+
+
+def test_build_session_payload_rejects_type_column_equal_to_transaction_id():
+    with pytest.raises(ValueError, match="different from the transaction ID"):
+        _build(_staged(_typed_df()), transaction_type_field="txn")
+
+
+def test_build_session_payload_warns_when_no_row_matches_the_type_values():
+    _, _, _, warnings = _build(
+        _staged(_typed_df()),
+        transaction_type_field="type",
+        transaction_type_values=["Transfer"],
+    )
+    assert any("Tidak ada baris" in warning for warning in warnings)
 
 
 # ------------------------------------------------------------ legacy adapter

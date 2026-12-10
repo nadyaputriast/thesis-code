@@ -21,6 +21,8 @@ describe('upload workflow context', () => {
       dateField: '',
       amountField: '',
       transactionIdField: '',
+      transactionTypeField: '',
+      transactionTypeValue: '',
       dateFormat: 'auto',
     })
   })

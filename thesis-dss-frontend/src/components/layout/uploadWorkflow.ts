@@ -10,6 +10,13 @@ export type UploadWorkflowState = {
   dateField: string
   amountField: string
   transactionIdField: string
+  /**
+   * Column holding the transaction type. Empty string disables the selection
+   * stage entirely (every row is analysed, the old behaviour).
+   */
+  transactionTypeField: string
+  /** Comma-separated allowed values, e.g. "Purchase". Empty = backend default. */
+  transactionTypeValue: string
   /** UI label from `supported_date_formats`, "auto" means server-side detection. */
   dateFormat: string
 }
@@ -22,6 +29,8 @@ export const EMPTY_UPLOAD_WORKFLOW: UploadWorkflowState = {
   dateField: '',
   amountField: '',
   transactionIdField: '',
+  transactionTypeField: '',
+  transactionTypeValue: '',
   dateFormat: 'auto',
 }
 

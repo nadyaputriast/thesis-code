@@ -62,7 +62,8 @@ def test_compare_serialises_arrays_and_caches_the_result(
     assert body["winning_model"] in {"RFM", "LRFM"}
     assert body["winning_k"] == len(body["centroids_raw"])
     assert len(body["data_min"]) == len(body["data_max"])
-    assert len(body["data_distribution"]) == len(body["data_min"])
+    assert len(body["data_min"]) == len(body["centroids_raw"][0])
+    assert "data_distribution" not in body
     assert body["rfm_details"]["optimal_k"] >= 2
     assert body["lrfm_details"]["optimal_k"] >= 2
     # A JSON round-trip proves no numpy object leaked into the response.

@@ -132,11 +132,17 @@ def test_evaluate_feature_set_returns_a_complete_feature_detail(fast_clustering)
     assert sum(result["cluster_sizes"]) == 15
     assert np.asarray(result["data_min"]).shape == (3,)
     assert np.asarray(result["data_max"]).shape == (3,)
-    assert len(result["data_distribution"]) == 3
-    assert all(np.all(np.diff(values) >= 0) for values in result["data_distribution"])
+    # VIKOR scales centroids with the RAW population bounds (POP_MIN/POP_MAX
+    # in the notebook), not the IQR-capped extremes.
+    np.testing.assert_allclose(result["data_min"], X_raw.min(axis=0))
+    np.testing.assert_allclose(result["data_max"], X_raw.max(axis=0))
+    assert "data_distribution" not in result
 
     assert result["k_range"] == {"min": 2, "max": 4}
     assert len(result["elbow_curve"]) == 3
+    assert len(result["silhouette_curve"]) == 3
+    assert result["elbow_k"] in {2, 3, 4}
+    assert result["k_best_silhouette"] in {2, 3, 4}
     trace = result["preprocessing_trace"]
     assert trace["log_method"] == "log1p"
     assert [entry["feature"] for entry in trace["features"]] == FEATURE_NAMES["RFM"]
@@ -234,7 +240,6 @@ def test_execute_pipeline_returns_the_route_payload(fast_clustering, make_record
         "centroids_raw",
         "data_min",
         "data_max",
-        "data_distribution",
         "rfm_details",
         "lrfm_details",
     }
@@ -267,6 +272,7 @@ def test_execute_pipeline_returns_the_route_payload(fast_clustering, make_record
     assert integration["applied"] is False
     assert integration["metrics"] == []
     assert set(preprocessing["timings"]) == {
+        "selection_ms",
         "cleaning_ms",
         "feature_extraction_ms",
         "clustering_ms",
@@ -278,6 +284,151 @@ def test_execute_pipeline_returns_the_route_payload(fast_clustering, make_record
     assert sum(winning["cluster_sizes"]) == 20
     assert np.asarray(result["centroids_raw"]).shape[1] == (
         3 if result["winning_model"] == "RFM" else 4
+    )
+
+
+def test_k_selection_follows_the_configured_rule(fast_clustering, monkeypatch):
+    """Default: silhouette maximum. CLUSTERING_K_SELECTION=elbow: chord detector."""
+    rng = np.random.default_rng(7)
+    X_raw = rng.uniform(1.0, 100.0, size=(40, 3))
+
+    result = ClusteringService._evaluate_feature_set(X_raw, FEATURE_NAMES["RFM"])
+    assert result["optimal_k"] == result["k_best_silhouette"]
+    assert result["k_selection_rule"] == "silhouette"
+    assert [point["k"] for point in result["silhouette_curve"]] == [2, 3, 4]
+    assert result["silhouette_score"] == pytest.approx(
+        max(point["silhouette"] for point in result["silhouette_curve"])
+    )
+
+    monkeypatch.setattr(settings, "CLUSTERING_K_SELECTION", "elbow")
+    elbow_result = ClusteringService._evaluate_feature_set(X_raw, FEATURE_NAMES["RFM"])
+    assert elbow_result["optimal_k"] == elbow_result["elbow_k"]
+    assert elbow_result["k_selection_rule"] == "elbow"
+
+
+# --------------------------------------------------- transaction-type filter
+
+def _typed_records(make_records, types=("Purchase", "Refund", "Withdrawal")):
+    records = make_records(20)
+    for index, row in enumerate(records):
+        row["Transaction Type"] = types[index % len(types)]
+    return records
+
+
+def test_execute_pipeline_keeps_only_the_selected_transaction_type(
+    fast_clustering, make_records
+):
+    records = _typed_records(make_records)
+    purchases = [row for row in records if row["Transaction Type"] == "Purchase"]
+
+    result = ClusteringService.execute_pipeline(
+        records=records,
+        customer_id_field="Customer ID",
+        date_field="Transaction Date",
+        amount_field="Transaction Amount",
+        transaction_id_field="Transaction ID",
+        transaction_type_field="Transaction Type",
+        transaction_type_values=["Purchase"],
+    )
+
+    cleaning = result["cleaning_report"]
+    assert cleaning["transaction_type_filtered"] == len(records) - len(purchases)
+    assert cleaning["rows_after_transaction_filter"] == len(purchases)
+    assert cleaning["total_rows"] == len(purchases)
+
+    preprocessing = result["preprocessing"]
+    assert preprocessing["input_transaction_count"] == len(records)
+    assert preprocessing["selected_transaction_count"] == len(purchases)
+    assert preprocessing["transaction_type_filtered_count"] == (
+        len(records) - len(purchases)
+    )
+    transaction_filter = preprocessing["transaction_filter"]
+    assert transaction_filter["field"] == "Transaction Type"
+    assert transaction_filter["allowed_values"] == ["Purchase"]
+    assert transaction_filter["value_counts"]["Purchase"] == len(purchases)
+    assert transaction_filter["value_counts"]["Refund"] > 0
+
+    assert [stage["key"] for stage in preprocessing["stages"]] == [
+        "selection",
+        "cleaning",
+        "integration",
+        "reduction",
+        "transformation",
+    ]
+    selection = preprocessing["stages"][0]
+    assert selection["rows_before"] == len(records)
+    assert selection["rows_after"] == len(purchases)
+
+    # Only purchases reach the customer aggregate, so the customer count is the
+    # number of distinct customers that have at least one purchase.
+    expected_customers = len({row["Customer ID"] for row in purchases})
+    assert preprocessing["customer_count"] == expected_customers
+
+
+def test_execute_pipeline_without_a_type_column_keeps_every_row(
+    fast_clustering, make_records
+):
+    records = make_records(20)
+    result = ClusteringService.execute_pipeline(
+        records=records,
+        customer_id_field="Customer ID",
+        date_field="Transaction Date",
+        amount_field="Transaction Amount",
+        transaction_id_field="Transaction ID",
+    )
+    assert result["preprocessing"]["transaction_filter"] is None
+    assert result["preprocessing"]["selected_transaction_count"] == len(records)
+    assert [stage["key"] for stage in result["preprocessing"]["stages"]][0] == "cleaning"
+
+
+def test_execute_pipeline_rejects_a_type_filter_that_matches_nothing(
+    fast_clustering, make_records
+):
+    records = _typed_records(make_records)
+    for row in records:
+        row["Transaction Type"] = "Refund"
+
+    with pytest.raises(ValueError, match="No row has Transaction Type"):
+        ClusteringService.execute_pipeline(
+            records=records,
+            customer_id_field="Customer ID",
+            date_field="Transaction Date",
+            amount_field="Transaction Amount",
+            transaction_id_field="Transaction ID",
+            transaction_type_field="Transaction Type",
+            transaction_type_values=["Purchase"],
+        )
+
+
+def test_execute_pipeline_deduplicates_before_validating(fast_clustering, make_records):
+    """Notebook order: remove_duplicates -> removed_invalid_records.
+
+    A duplicated row with an unparseable date must be reported as ONE duplicate,
+    not as two invalid rows, or the cleaning table stops reconciling.
+    """
+    records = make_records(12)
+    broken = dict(records[0])
+    broken["Transaction ID"] = "BAD-1"
+    broken["Transaction Date"] = "not-a-date"
+    records.extend([broken, dict(broken)])
+
+    result = ClusteringService.execute_pipeline(
+        records=records,
+        customer_id_field="Customer ID",
+        date_field="Transaction Date",
+        amount_field="Transaction Amount",
+        transaction_id_field="Transaction ID",
+    )
+    cleaning = result["cleaning_report"]
+    assert cleaning["duplicates"] == 1
+    assert cleaning["invalid_date"] == 1
+    assert cleaning["rows_after_transaction_filter"] == len(records)
+    assert (
+        cleaning["missing_required"]
+        + cleaning["invalid_date"]
+        + cleaning["non_numeric"]
+        + cleaning["non_positive"]
+        == cleaning["dropped_rows"]
     )
 
 

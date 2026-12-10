@@ -208,6 +208,7 @@ def test_suggested_mapping_is_all_optional():
         "date_field": None,
         "amount_field": None,
         "transaction_id_field": None,
+        "transaction_type_field": None,
     }
 
 

@@ -145,6 +145,8 @@ export type SuggestedMapping = {
   date_field: string | null
   amount_field: string | null
   transaction_id_field: string | null
+  /** Column holding the transaction type (e.g. Purchase / Refund / Withdrawal). */
+  transaction_type_field?: string | null
 }
 
 export type UploadPreviewResult = {
@@ -159,6 +161,8 @@ export type UploadInspectResult = UploadPreviewResult & {
   filename: string
   column_profiles: ColumnProfile[]
   suggested_mapping: SuggestedMapping
+  /** Distinct values of the suggested transaction-type column, offered as filter choices. */
+  transaction_type_values?: string[]
   date_format_detected: string | null
   date_format_ambiguous: boolean
   supported_date_formats: string[]
@@ -241,6 +245,13 @@ export type ElbowPoint = {
   wcss: number
 }
 
+export type SilhouettePoint = {
+  k: number
+  silhouette: number
+  /** True when the score was estimated on a stratified sample. */
+  sampled?: boolean
+}
+
 export type DateRange = {
   min: string | null
   max: string | null
@@ -255,7 +266,19 @@ export type FeatureCorrelation = {
 }
 
 export type FeatureSetDetail = {
+  /**
+   * k actually used by this feature set. The default rule is the silhouette
+   * maximum (CLUSTERING_K_SELECTION), not the elbow -- both are reported.
+   */
   optimal_k: number
+  /** k chosen by the chord-distance elbow detector (reported, not necessarily used). */
+  elbow_k?: number | null
+  /** k with the highest mean silhouette across the searched range. */
+  k_best_silhouette?: number | null
+  /** 'silhouette' or 'elbow' -- which rule produced optimal_k. */
+  k_selection_rule?: string | null
+  /** Mean silhouette per k, so elbow and silhouette can be compared side by side. */
+  silhouette_curve?: SilhouettePoint[]
   silhouette_score: number
   silhouette_sampled: boolean
   silhouette_sample_size: number | null
@@ -393,7 +416,7 @@ export type VikorRankingEntry = {
 
 export type VikorClusterEvaluation = {
   cluster_index: number
-  /** Percentile-rank normalized centroid (against the customer population). */
+  /** Min-max normalized centroid (raw population min/max, like the notebook). */
   centroid_norm: number[]
   /** Normalized Euclidean distance from each strategy target to this centroid. */
   strategy_distances: number[]

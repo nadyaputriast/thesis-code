@@ -88,32 +88,6 @@ class PipelineService:
                 f"not match {winning_model} centroids with {n_features} features."
             )
 
-        data_distribution_raw = clustering_result.get("data_distribution")
-        if not isinstance(data_distribution_raw, (list, tuple)):
-            raise ValueError(
-                "Clustering result is missing data_distribution. Re-run "
-                "clustering with the current backend version."
-            )
-        data_distribution = [
-            _arr(arr).ravel() for arr in data_distribution_raw
-        ]
-        if len(data_distribution) != n_features:
-            raise ValueError(
-                f"data_distribution has {len(data_distribution)} feature arrays "
-                f"but the {winning_model} centroids have {n_features} features."
-            )
-        for j, ref in enumerate(data_distribution):
-            if ref.size == 0:
-                raise ValueError(
-                    f"data_distribution[{j}] is empty; percentile-rank "
-                    f"normalization needs at least one reference value."
-                )
-            if not np.all(np.isfinite(ref)):
-                raise ValueError(
-                    f"data_distribution[{j}] contains NaN or Inf. Re-run "
-                    f"clustering."
-                )
-
         expected_labels = list(metadata_repo.VIKOR_CRITERIA_LABELS)
         labels = list(fahp_result.get("criteria_labels") or [])
         weights = _arr(fahp_result["vikor_weight_vector"])
@@ -172,7 +146,6 @@ class PipelineService:
             target_vectors=tv,
             data_min=data_min,
             data_max=data_max,
-            data_distribution=data_distribution,
             alternative_labels=alts,
         )
         session_store.set(session_id, "vikor_result", result)

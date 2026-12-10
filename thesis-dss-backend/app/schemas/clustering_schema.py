@@ -78,7 +78,18 @@ class CleaningReport(BaseModel):
     non_positive: int = Field(..., description="Rows dropped because amount_field was <= 0.")
     duplicates: int = Field(
         default=0,
-        description="Duplicate rows dropped, keeping the first occurrence. Counted after invalid-record removal.",
+        description="Duplicate rows dropped, keeping the first occurrence. Counted BEFORE "
+                    "row-level validation (the thesis notebook deduplicates first).",
+    )
+    transaction_type_filtered: int = Field(
+        default=0,
+        description="Rows excluded by the transaction-type selection (e.g. Refund/Withdrawal "
+                    "when only Purchase is analysed). Zero when no type column was mapped.",
+    )
+    rows_after_transaction_filter: Optional[int] = Field(
+        default=None,
+        description="Rows left after the transaction-type selection, i.e. the input to "
+                    "deduplication and validation.",
     )
     total_rows: int = Field(default=0, description="Rows received from the session (before cleaning).")
     kept_rows: int = Field(default=0, description="Rows that survived row-level validation.")
@@ -96,6 +107,14 @@ class KRange(BaseModel):
     max: int
 
 
+class SilhouettePoint(BaseModel):
+    k: int = Field(..., description="Number of clusters.")
+    silhouette: float = Field(..., description="Mean silhouette score of that partition.")
+    sampled: bool = Field(
+        default=False, description="True when scored on a stratified sample."
+    )
+
+
 class FeatureSetDetail(BaseModel):
     """
     One RFM or LRFM candidate's full result, as returned by
@@ -105,8 +124,27 @@ class FeatureSetDetail(BaseModel):
     not per cluster. It is required by vikor_service.py and the Excel
     export, which count customers per cluster.
     """
-    optimal_k: int = Field(..., description="k chosen by the elbow-point detector for this feature set.")
+    optimal_k: int = Field(
+        ...,
+        description="k used by this feature set: the silhouette maximum by default "
+                    "(CLUSTERING_K_SELECTION), else the elbow k. centroids_raw, labels "
+                    "and cluster_sizes all refer to this k.",
+    )
+    elbow_k: Optional[int] = Field(
+        default=None, description="k chosen by the chord-distance elbow detector (reported, not necessarily used)."
+    )
+    k_best_silhouette: Optional[int] = Field(
+        default=None, description="k with the highest mean silhouette across the searched range."
+    )
+    k_selection_rule: Optional[str] = Field(
+        default=None, description="'silhouette' or 'elbow' -- which rule produced optimal_k."
+    )
     silhouette_score: float = Field(..., description="Mean silhouette score at optimal_k.")
+    silhouette_curve: List[SilhouettePoint] = Field(
+        default_factory=list,
+        description="Mean silhouette per k, so the elbow and silhouette criteria can be compared "
+                    "the way the thesis reports them.",
+    )
     silhouette_sampled: bool = Field(
         default=False,
         description="True when the silhouette score was estimated on a stratified sample "
@@ -164,7 +202,21 @@ class StageReport(BaseModel):
 
 class PreprocessingSummary(BaseModel):
     input_transaction_count: int
+    selected_transaction_count: Optional[int] = Field(
+        default=None,
+        description="Rows that survived the transaction-type selection. Equals "
+                    "input_transaction_count when no type column was mapped.",
+    )
+    transaction_type_filtered_count: int = Field(
+        default=0, description="Rows removed by the transaction-type selection."
+    )
+    transaction_filter: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Selection report: field, allowed values, rows before/after and the "
+                    "value distribution found in the file.",
+    )
     valid_transaction_count: int
+
     duplicate_transaction_count: int = 0
     unique_transaction_count: int
     transaction_count_after_deduplication: int
@@ -209,13 +261,13 @@ class ClusteringResponse(BaseModel):
         ..., description="Centroids of the WINNING feature set only, in raw business-scale units "
                           "(consumed by vikor_service.py)."
     )
-    data_min: List[float] = Field(..., description="Global minimums for the winning model.")
-    data_max: List[float] = Field(..., description="Global maximums for the winning model.")
-    data_distribution: List[List[float]] = Field(
-        ...,
-        description="Per-feature sorted reference values (business scale) used by "
-                    "vikor_service.py for percentile-rank normalization. One inner "
-                    "list per winning-model feature, aligned with centroids_raw columns."
+    data_min: List[float] = Field(
+        ..., description="Raw population minimum per winning-model feature. "
+                        "VIKOR min-max scales centroids with these (POP_MIN in the thesis notebook)."
+    )
+    data_max: List[float] = Field(
+        ..., description="Raw population maximum per winning-model feature. "
+                        "VIKOR min-max scales centroids with these (POP_MAX in the thesis notebook)."
     )
     preprocessing: PreprocessingSummary
     rfm_details: FeatureSetDetail

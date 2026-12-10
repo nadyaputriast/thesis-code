@@ -10,49 +10,64 @@ from app.db.session_store import session_store
 # Single source of truth for the headline VIKOR scenario. Route defaults derive
 # from these values; the frontend's legacy-cache fallback and sensitivity copy
 # must be kept in sync manually (see VikorPage.tsx and SensitivityPage.tsx).
+#
+# BASE_BETA mirrors the thesis notebook's BETA_DEMO = 0.8, i.e. the scenario its
+# chapter tables report. The notebook itself labels that value "hanya untuk
+# contoh hitung/tabel, bukan nilai benar" -- it was chosen as the smallest beta
+# where the Lost/At-Risk cluster switches strategy, so it is a presentation
+# default, not a modelling result. Change it here (and in VikorPage.tsx) if the
+# thesis adopts a different headline scenario.
 BASE_V = 0.5
-BASE_BETA = 0.7
+BASE_BETA = 0.8
 
 
-def _percentile_rank_normalize(
+def _minmax_normalize(
     centroids_raw: np.ndarray,
-    data_distribution: list,
+    data_min: np.ndarray,
+    data_max: np.ndarray,
 ) -> np.ndarray:
     """
-    Percentile-rank normalization of cluster centroids against the customer
-    population.
+    Min-max scale cluster centroids against the customer population.
 
-    Each output value answers: "what fraction of customers have a value at
-    or below this centroid's value for the same feature?" Unlike min-max,
-    this expresses the segment's position relative to the population
-    (e.g. 0.85 = the centroid sits above 85% of customers), which is the
-    scale the profile descriptions in the target-vector table actually use.
+    This is the thesis notebook's expression, verbatim:
 
-    Written from scratch (numpy only) per project policy.
+        norm = (centroid - POP_MIN) / (POP_MAX - POP_MIN + 1e-9)
+
+    `POP_MIN`/`POP_MAX` are the population's raw per-feature minimum and
+    maximum (not the IQR-capped values -- the notebook computes them from the
+    raw RFM/LRFM matrix). The output is in [0, 1], the same scale the target
+    vectors use, so `compute_normalized_euclidean` can compare them directly.
+
+    A zero-width range (every customer identical on that feature) would divide
+    by the epsilon and explode; such a column carries no positional signal, so
+    it is pinned to 0.0. Every real RFM/LRFM feature has a positive range.
     """
-    if centroids_raw.ndim != 2:
+    raw = np.asarray(centroids_raw, dtype=float)
+    low = np.asarray(data_min, dtype=float).ravel()
+    high = np.asarray(data_max, dtype=float).ravel()
+
+    if raw.ndim != 2:
         raise ValueError("centroids_raw must be a 2-D array.")
-    if not np.all(np.isfinite(centroids_raw)):
+    if not np.all(np.isfinite(raw)):
         raise ValueError("centroids_raw contains NaN or Inf.")
 
-    n_clusters, n_features = centroids_raw.shape
-    if len(data_distribution) != n_features:
+    n_features = raw.shape[1]
+    if low.shape != (n_features,) or high.shape != (n_features,):
         raise ValueError(
-            "data_distribution length must match the number of centroid features."
+            "data_min and data_max must each have one entry per centroid "
+            f"feature: expected {n_features}, got {low.shape} and {high.shape}."
         )
+    if not np.all(np.isfinite(low)) or not np.all(np.isfinite(high)):
+        raise ValueError("data_min/data_max contain NaN or Inf.")
+    if np.any(high < low):
+        raise ValueError("data_max must be greater than or equal to data_min.")
 
-    out = np.empty((n_clusters, n_features), dtype=float)
-
-    for j in range(n_features):
-        ref = np.asarray(data_distribution[j], dtype=float)
-        ref = np.sort(ref[np.isfinite(ref)])
-        n = ref.size
-        if n == 0:
-            out[:, j] = 0.0
-            continue
-        # side="right" -> number of reference values <= each centroid value
-        out[:, j] = np.searchsorted(ref, centroids_raw[:, j], side="right") / n
-
+    span = high - low
+    out = np.zeros_like(raw)
+    positive = span > 0
+    out[:, positive] = (raw[:, positive] - low[positive]) / (
+        span[positive] + 1e-9
+    )
     return out
 
 
@@ -174,7 +189,6 @@ class VikorService:
         target_vectors: np.ndarray,
         data_min: np.ndarray,
         data_max: np.ndarray,
-        data_distribution: list,
         alternative_labels: list = None,
         beta: float = BASE_BETA,
     ) -> dict:
@@ -182,13 +196,11 @@ class VikorService:
         Orchestrates the Modified VIKOR pipeline per cluster and runs the
         121-scenario sensitivity analysis.
 
-        Step 1 now uses percentile-rank normalization (empirical CDF against
-        the customer population) instead of min-max. The result is still in
-        [0, 1], so `compute_normalized_euclidean` and everything downstream
-        stay unchanged.
-
-        `data_min`/`data_max` are kept in the signature for call-site
-        compatibility; percentile normalization only needs `data_distribution`.
+        Step 1 min-max scales the raw centroids against the population's raw
+        minimum/maximum, exactly like the thesis notebook:
+        `(centroid - POP_MIN) / (POP_MAX - POP_MIN + 1e-9)`. The result is in
+        [0, 1], the same scale as the target vectors, so
+        `compute_normalized_euclidean` compares them directly.
 
         `beta` selects which scenario in the 121-scenario sweep becomes the
         headline `recommended_ranking`. It must be on the same 0.1 grid as the
@@ -214,10 +226,10 @@ class VikorService:
             )
         beta = snapped_beta
 
-        # 1. Percentile-rank normalize the raw centroids against the customer
-        #    population. Each centroid value becomes "fraction of customers
-        #    at or below it", the same scale as the target-vector table.
-        centroids_norm = _percentile_rank_normalize(centroids_raw, data_distribution)
+        # 1. Min-max scale the raw centroids against the population's raw
+        #    minimum/maximum, the same transform the notebook applies before
+        #    measuring distance to the target vectors.
+        centroids_norm = _minmax_normalize(centroids_raw, data_min, data_max)
 
         num_clusters = centroids_norm.shape[0]
         cluster_results = []

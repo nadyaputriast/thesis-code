@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 
@@ -20,6 +20,14 @@ router = APIRouter(
     prefix="/api",
     tags=["Upload"]
 )
+
+
+def _split_csv(raw: Optional[str]) -> Optional[List[str]]:
+    """'Purchase, Refund' -> ['Purchase', 'Refund']; None/blank -> None."""
+    if not raw:
+        return None
+    values = [value.strip() for value in raw.split(",") if value.strip()]
+    return values or None
 
 
 def _read_upload_bytes(file: Optional[UploadFile]) -> bytes:
@@ -105,6 +113,16 @@ def upload_transaction_file(
         None,
         description="Date format label (e.g. 'DD/MM/YYYY'). Omit or 'auto' to detect.",
     ),
+    transaction_type_field: Optional[str] = Form(
+        None,
+        description="Optional column that labels the transaction type. When mapped, "
+                    "only rows whose value is listed in transaction_type_values are analysed.",
+    ),
+    transaction_type_values: Optional[str] = Form(
+        None,
+        description="Comma-separated values to keep for the transaction type column. "
+                    "Defaults to 'Purchase' when a type column is mapped.",
+    ),
     user=Depends(get_current_user),
 ):
     """
@@ -156,6 +174,8 @@ def upload_transaction_file(
             amount_field=amount_field,
             transaction_id_field=transaction_id_field,
             date_format=date_format,
+            transaction_type_field=transaction_type_field,
+            transaction_type_values=_split_csv(transaction_type_values),
         )
     except ValueError as e:
         raise ApiError(status_code=400, code="invalid_mapping", message=str(e)) from e

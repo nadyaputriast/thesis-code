@@ -52,7 +52,7 @@ function clampPercent(value: number): number {
  * header makes it explicit that these are assumptions, not stored values.
  */
 const FALLBACK_BASE_V = 0.5
-const FALLBACK_BASE_BETA = 0.7
+const FALLBACK_BASE_BETA = 0.8
 
 type UiError = { message: string; code: string | null; status: number }
 

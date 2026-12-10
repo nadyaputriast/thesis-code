@@ -9,6 +9,7 @@ from app.core.preprocessing.feature_extraction import extract_rfm_lrfm
 from app.core.preprocessing.data_cleaning import (
     remove_duplicates,
     removed_invalid_records,
+    filter_transaction_types,
     cap_outlier_iqr_matrix,
     conditional_log_transform_matrix,
     _compute_skewness,
@@ -92,7 +93,8 @@ class ClusteringService:
           2. IQR winsorizing     (k = 1.5, per feature, in the logged space)
           3. z-score             (mean 0, std 1)
           4. elbow search        (k = K_MIN..min(K_MAX, n-1))
-          5. silhouette          (exact, or stratified sample for very large n)
+          5. silhouette for every k in that range; the final k is the
+             silhouette maximum (or the elbow, if CLUSTERING_K_SELECTION=elbow)
           6. centroids inverse-transformed back to business units
         """
         n_samples = X_raw.shape[0]
@@ -165,17 +167,44 @@ class ClusteringService:
         k_values = np.array([r["k"] for r in elbow_results])
         wcss_values = np.array([r["wcss"] for r in elbow_results])
 
-        # --- 5. Optimal k + silhouette ----------------------------------
-        optimal_k = detect_elbow_point(k_values, wcss_values)
-        optimal_model = next(r for r in elbow_results if r["k"] == optimal_k)
-
+        # --- 5. Silhouette for every k, then pick the final k ------------
+        # The notebook reports both the elbow k and the silhouette-optimal k
+        # for each feature set, then clusters at the silhouette maximum. Doing
+        # the same here keeps the DSS and the thesis on one number.
         sample_size = settings.SILHOUETTE_SAMPLE_SIZE or None
-        sil = silhouette_estimate(
-            X_norm,
-            optimal_model["labels"],
-            sample_size=sample_size,
-            random_state=CLUSTERING_RANDOM_STATE,
-        )
+        silhouette_curve = []
+        for result in elbow_results:
+            estimate = silhouette_estimate(
+                X_norm,
+                result["labels"],
+                sample_size=sample_size,
+                random_state=CLUSTERING_RANDOM_STATE,
+            )
+            silhouette_curve.append(
+                {
+                    "k": int(result["k"]),
+                    "silhouette": float(estimate["score"]),
+                    "sampled": bool(estimate["sampled"]),
+                    "sample_size": estimate["sample_size"],
+                }
+            )
+
+        elbow_k = int(detect_elbow_point(k_values, wcss_values))
+        best_entry = max(silhouette_curve, key=lambda entry: entry["silhouette"])
+        k_best_silhouette = int(best_entry["k"])
+
+        if settings.CLUSTERING_K_SELECTION == "elbow":
+            optimal_k = elbow_k
+        else:
+            optimal_k = k_best_silhouette
+
+        optimal_model = next(r for r in elbow_results if r["k"] == optimal_k)
+        chosen = next(entry for entry in silhouette_curve if entry["k"] == optimal_k)
+        sil = {
+            "score": chosen["silhouette"],
+            "sampled": chosen["sampled"],
+            "sample_size": chosen["sample_size"],
+        }
         labels = optimal_model["labels"]
 
         # --- 6. Centroids back to raw business scale --------------------
@@ -199,38 +228,31 @@ class ClusteringService:
         if not np.all(np.isfinite(centroids_raw)):
             raise ValueError("Clustering produced non-finite centroid values.")
 
-        # Bounds for VIKOR's min-max centroid scaling, expressed in the
-        # same business units as centroids_raw. expm1 is monotonic, so
-        # inverting the capped-log extremes is valid.
-        data_min = X_capped.min(axis=0).copy()
-        data_max = X_capped.max(axis=0).copy()
-        for j, was_logged in applied_log.items():
-            if was_logged:
-                data_min[j] = np.expm1(data_min[j])
-                data_max[j] = np.expm1(data_max[j])
-
-        X_capped_business = X_capped.copy()
-        for j, was_logged in applied_log.items():
-            if was_logged:
-                X_capped_business[:, j] = np.expm1(X_capped_business[:, j])
-        data_distribution = [
-            np.sort(X_capped_business[:, j]) for j in range(X_capped_business.shape[1])
-        ]
+        # Population bounds used by VIKOR's min-max centroid scaling, in the
+        # same business units as centroids_raw. These MUST come from the raw
+        # matrix, not X_capped: the thesis notebook computes
+        # POP_MIN/POP_MAX = rfm_matrix.min()/max() on the raw features, and
+        # IQR winsorizing would move those extremes.
+        data_min = X_raw.min(axis=0).astype(float)
+        data_max = X_raw.max(axis=0).astype(float)
 
         cluster_sizes = np.bincount(labels, minlength=optimal_k).tolist()
 
         return {
             "optimal_k": int(optimal_k),
+            "elbow_k": int(elbow_k),
+            "k_best_silhouette": int(k_best_silhouette),
+            "k_selection_rule": settings.CLUSTERING_K_SELECTION,
             "silhouette_score": float(sil["score"]),
             "silhouette_sampled": bool(sil["sampled"]),
             "silhouette_sample_size": sil["sample_size"],
+            "silhouette_curve": silhouette_curve,
             "wcss": float(optimal_model["wcss"]),
             "centroids_raw": centroids_raw,
             "labels": labels,
             "cluster_sizes": [int(n) for n in cluster_sizes],
             "data_min": data_min,
             "data_max": data_max,
-            "data_distribution": data_distribution,
             "k_range": {"min": int(k_min), "max": int(k_max)},
             "elbow_curve": [
                 {"k": int(r["k"]), "wcss": float(r["wcss"])}
@@ -281,6 +303,8 @@ class ClusteringService:
         amount_field: str,
         transaction_id_field: Optional[str] = None,
         date_format: Optional[str] = None,
+        transaction_type_field: Optional[str] = None,
+        transaction_type_values: Optional[List[str]] = None,
     ) -> dict:
         """
         Orchestrate the preprocessing pipeline and the RFM vs LRFM contest.
@@ -290,18 +314,57 @@ class ClusteringService:
         The response states that explicitly instead of pretending a stage
         ran.
 
-        Pipeline:
-          cleaning        drop missing / non-finite / non-positive / bad-date
-                          rows, then deduplicate
+        Pipeline (same order as the thesis notebook):
+          selection       keep only the mapped transaction type(s), e.g.
+                          "Purchase". Without this, Frequency counts refunds
+                          and Monetary sums withdrawals.
+          cleaning        deduplicate, then drop missing / non-finite /
+                          non-positive / bad-date rows
           reduction       transaction rows -> one RFM/LRFM row per customer
           transformation  log1p -> IQR winsorizing -> z-score
-          modelling       elbow search, silhouette, RFM vs LRFM
+          modelling       elbow search + silhouette per k, RFM vs LRFM
+
+        `transaction_type_field=None` disables the selection stage (generic
+        upload). When the field is mapped but no values are given,
+        settings.TRANSACTION_TYPE_VALUES ("Purchase") is used.
         """
         started = time.perf_counter()
         timings: Dict[str, float] = {}
 
         if not records:
             raise ValueError("The uploaded file contains no transaction rows.")
+
+        # ---------------- 0. TRANSACTION SELECTION -----------------------
+        # Must run before deduplication/validation: the notebook filters the
+        # raw frame to Purchases first, then cleans. Anything else makes the
+        # row counts in the report disagree with the thesis.
+        stage_start = time.perf_counter()
+        selected_records = records
+        transaction_filter: Optional[Dict[str, Any]] = None
+
+        if transaction_type_field:
+            values = list(transaction_type_values or settings.TRANSACTION_TYPE_VALUES)
+            selected_records, transaction_filter = filter_transaction_types(
+                records=records,
+                field=transaction_type_field,
+                values=values,
+            )
+            if not selected_records:
+                breakdown = ", ".join(
+                    f"{label}={count:,}"
+                    for label, count in list(
+                        transaction_filter["value_counts"].items()
+                    )[:6]
+                )
+                raise ValueError(
+                    f"No row has {transaction_type_field} = "
+                    f"{', '.join(transaction_filter['allowed_values'])}. "
+                    f"Values found: {breakdown or '(none)'}. Pick the values "
+                    f"you actually want to analyse, or leave the transaction "
+                    f"type unmapped to analyse every row."
+                )
+
+        timings["selection_ms"] = _ms(stage_start)
 
         # ---------------- 1. DATA CLEANING -------------------------------
         stage_start = time.perf_counter()
@@ -310,33 +373,32 @@ class ClusteringService:
         if transaction_id_field:
             keep_fields.append(transaction_id_field)
 
+        # Deduplicate first, then validate -- the notebook's order
+        # (remove_duplicates -> removed_invalid_records). Duplicate detection
+        # runs on the raw rows, so when no transaction ID is mapped it still
+        # compares the WHOLE row (raised column-count aside, this is why the
+        # upload keeps every column when the ID is unmapped).
+        deduped_records, n_duplicates = remove_duplicates(
+            selected_records,
+            key_fields=[transaction_id_field] if transaction_id_field else None,
+        )
+
         cleaned_records, report = removed_invalid_records(
-            records,
+            deduped_records,
             required_fields=[customer_id_field, date_field, amount_field],
             numeric_fields=[amount_field],
             positive_fields=[amount_field],
             date_fields=[date_field],
             date_format=date_format,
-            # Keep every original column for now: when no transaction ID is
-            # mapped, duplicate detection compares the WHOLE row. The
-            # projection to the needed columns happens after deduplication.
-            keep_fields=None,
-        )
-        valid_transaction_count = len(cleaned_records)
-        
-        cleaned_records, n_duplicates = remove_duplicates(
-            cleaned_records,
-            key_fields=[transaction_id_field] if transaction_id_field else None,
+            keep_fields=keep_fields,
         )
         report["duplicates"] = n_duplicates
         report["dedupe_key"] = transaction_id_field or "all_columns"
-
-        # Drop unused columns and keep dates/amounts in parsed form. This
-        # is what removes the second parse pass in feature extraction.
-        cleaned_records = [
-            {field: row.get(field) for field in keep_fields}
-            for row in cleaned_records
-        ]
+        report["rows_after_transaction_filter"] = len(selected_records)
+        report["transaction_type_filtered"] = (
+            transaction_filter["excluded_rows"] if transaction_filter else 0
+        )
+        valid_transaction_count = report["kept_rows"]
 
         # Date span of the cleaned transactions for the read-only Data
         # profile. removed_invalid_records() has already normalized every
@@ -403,7 +465,9 @@ class ClusteringService:
         timings["clustering_ms"] = _ms(stage_start)
 
         # Tie-break in favor of RFM (Occam's razor): a tie means the extra
-        # Length dimension adds no discriminative power.
+        # Length dimension adds no discriminative power. Each model's score is
+        # the silhouette of ITS final partition (the silhouette-maximum k by
+        # default), so the two numbers describe comparable structures.
         if rfm_metrics["silhouette_score"] >= lrfm_metrics["silhouette_score"]:
             winning_model = "RFM"
             final_metrics = rfm_metrics
@@ -418,6 +482,11 @@ class ClusteringService:
 
         preprocessing = {
             "input_transaction_count": input_transaction_count,
+            "selected_transaction_count": len(selected_records),
+            "transaction_type_filtered_count": (
+                transaction_filter["excluded_rows"] if transaction_filter else 0
+            ),
+            "transaction_filter": transaction_filter,
             "valid_transaction_count": valid_transaction_count,
             "duplicate_transaction_count": n_duplicates,
             "unique_transaction_count": analysis_ready,
@@ -448,6 +517,7 @@ class ClusteringService:
                 reference_date=feature_stats.get("reference_date"),
                 rfm_metrics=rfm_metrics,
                 lrfm_metrics=lrfm_metrics,
+                transaction_filter=transaction_filter,
             ),
             "timings": timings,
         }
@@ -461,7 +531,6 @@ class ClusteringService:
             "centroids_raw": final_metrics["centroids_raw"],
             "data_min": final_metrics["data_min"],
             "data_max": final_metrics["data_max"],
-            "data_distribution": final_metrics["data_distribution"],
             "rfm_details": rfm_metrics,
             "lrfm_details": lrfm_metrics,
         }
@@ -482,6 +551,7 @@ class ClusteringService:
         reference_date: Optional[str],
         rfm_metrics: dict,
         lrfm_metrics: dict,
+        transaction_filter: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         """
         The preprocessing narrative, one entry per stage.
@@ -492,9 +562,14 @@ class ClusteringService:
         position even though it does not apply, so the report reads as a
         complete answer to "which preprocessing steps did you perform?"
         instead of looking like integration was forgotten.
+
+        Transaction-type selection is prepended when it ran, because it is a
+        row-selection step that precedes every other one (the notebook filters
+        to Purchases before cleaning) and the numbers only reconcile when the
+        reader sees it first.
         """
         cleaning_metrics = [
-            {"label": "Baris dalam file", "value": input_rows},
+            {"label": "Baris masuk pembersihan", "value": report.get("rows_after_transaction_filter", input_rows)},
             {"label": "Pelanggan/tanggal/jumlah yang hilang", "value": report["missing_required"]},
             {"label": "Tanggal tidak dapat diurai", "value": report["invalid_date"]},
             {"label": "Jumlah non-numerik", "value": report["non_numeric"]},
@@ -515,68 +590,110 @@ class ClusteringService:
             },
         ]
 
-        return [
-            {
-                "key": "cleaning",
-                "title": "Pembersihan data",
-                "applied": True,
-                "summary": (
-                    "Transaksi tidak valid dan duplikat dibuang sebelum "
-                    "agregasi. Deteksi duplikat memakai "
-                    f"{report.get('dedupe_key', 'semua kolom')}."
-                ),
-                "rows_before": input_rows,
-                "rows_after": analysis_ready_rows,
-                "metrics": cleaning_metrics,
-            },
-            {
-                "key": "integration",
-                "title": "Integrasi data",
-                "applied": False,
-                "summary": (
-                    "Tidak berlaku untuk analisis ini: sistem pendukung "
-                    "keputusan memakai satu ekspor transaksi, sehingga tidak "
-                    "ada sumber kedua yang perlu direkonsiliasi atau digabung."
-                ),
-                "metrics": [],
-            },
-            {
-                "key": "reduction",
-                "title": "Reduksi data",
-                "applied": True,
-                "summary": (
-                    f"{analysis_ready_rows:,} baris transaksi diagregasi "
-                    f"menjadi {customer_count:,} profil pelanggan "
-                    "(satu baris per pelanggan). Pemilihan fitur kemudian "
-                    "hanya mempertahankan Recency, Frequency, dan Monetary (RFM), "
-                    "ditambah Length untuk kandidat LRFM."
-                ),
-                "rows_before": analysis_ready_rows,
-                "rows_after": customer_count,
-                "metrics": reduction_metrics,
-            },
-            {
-                "key": "transformation",
-                "title": "Transformasi data",
-                "applied": True,
-                "summary": (
-                    "Fitur ditransformasi dengan log1p hanya jika |kemiringan| > "
-                    f"{SKEWNESS_THRESHOLD}, dibatasi pada pagar IQR "
-                    f"{IQR_FACTOR}x, lalu distandarisasi z-score "
-                    "sebelum K-Means++."
-                ),
-                "metrics": [
-                    {"label": "Metode log", "value": "log1p (bersyarat)"},
-                    {"label": "Metode outlier", "value": f"pembatasan IQR, k={IQR_FACTOR}"},
-                    {"label": "Penskalaan", "value": "z-score (rata-rata 0, simpangan baku 1)"},
-                    {"label": "Ambang kemiringan", "value": f"|kemiringan| > {SKEWNESS_THRESHOLD}"},
-                ],
-                "models": {
-                    "RFM": ClusteringService._transformation_summary(rfm_metrics),
-                    "LRFM": ClusteringService._transformation_summary(lrfm_metrics),
+        stages: List[Dict[str, Any]] = []
+        if transaction_filter:
+            value_metrics = [
+                {"label": str(label), "value": int(count)}
+                for label, count in transaction_filter["value_counts"].items()
+            ]
+            stages.append(
+                {
+                    "key": "selection",
+                    "title": "Seleksi transaksi",
+                    "applied": True,
+                    "summary": (
+                        f"Hanya baris dengan {transaction_filter['field']} = "
+                        f"{', '.join(transaction_filter['allowed_values'])} yang "
+                        f"dianalisis ({transaction_filter['rows_after']:,} dari "
+                        f"{transaction_filter['rows_before']:,} baris). Transaksi "
+                        "lain bukan belanja, sehingga tidak boleh masuk Frequency "
+                        "maupun Monetary."
+                    ),
+                    "rows_before": transaction_filter["rows_before"],
+                    "rows_after": transaction_filter["rows_after"],
+                    "metrics": [
+                        {"label": "Kolom tipe transaksi", "value": transaction_filter["field"]},
+                        {
+                            "label": "Nilai dipertahankan",
+                            "value": ", ".join(transaction_filter["allowed_values"]),
+                        },
+                        {
+                            "label": "Baris dikeluarkan",
+                            "value": transaction_filter["excluded_rows"],
+                        },
+                        {"label": "Sebaran nilai di file", "value": "lihat di bawah"},
+                        *value_metrics,
+                    ],
+                }
+            )
+
+        stages.extend(
+            [
+                {
+                    "key": "cleaning",
+                    "title": "Pembersihan data",
+                    "applied": True,
+                    "summary": (
+                        "Duplikat dibuang lebih dulu, lalu transaksi tidak valid "
+                        "(field wajib kosong, jumlah non-numerik/nol/negatif, "
+                        "tanggal tidak terurai). Deteksi duplikat memakai "
+                        f"{report.get('dedupe_key', 'semua kolom')}."
+                    ),
+                    "rows_before": report.get("rows_after_transaction_filter", input_rows),
+                    "rows_after": analysis_ready_rows,
+                    "metrics": cleaning_metrics,
                 },
-            },
-        ]
+                {
+                    "key": "integration",
+                    "title": "Integrasi data",
+                    "applied": False,
+                    "summary": (
+                        "Tidak berlaku untuk analisis ini: sistem pendukung "
+                        "keputusan memakai satu ekspor transaksi, sehingga tidak "
+                        "ada sumber kedua yang perlu direkonsiliasi atau digabung."
+                    ),
+                    "metrics": [],
+                },
+                {
+                    "key": "reduction",
+                    "title": "Reduksi data",
+                    "applied": True,
+                    "summary": (
+                        f"{analysis_ready_rows:,} baris transaksi diagregasi "
+                        f"menjadi {customer_count:,} profil pelanggan "
+                        "(satu baris per pelanggan). Pemilihan fitur kemudian "
+                        "hanya mempertahankan Recency, Frequency, dan Monetary (RFM), "
+                        "ditambah Length untuk kandidat LRFM."
+                    ),
+                    "rows_before": analysis_ready_rows,
+                    "rows_after": customer_count,
+                    "metrics": reduction_metrics,
+                },
+                {
+                    "key": "transformation",
+                    "title": "Transformasi data",
+                    "applied": True,
+                    "summary": (
+                        "Fitur ditransformasi dengan log1p hanya jika |kemiringan| > "
+                        f"{SKEWNESS_THRESHOLD}, dibatasi pada pagar IQR "
+                        f"{IQR_FACTOR}x, lalu distandarisasi z-score "
+                        "sebelum K-Means++."
+                    ),
+                    "metrics": [
+                        {"label": "Metode log", "value": "log1p (bersyarat)"},
+                        {"label": "Metode outlier", "value": f"pembatasan IQR, k={IQR_FACTOR}"},
+                        {"label": "Penskalaan", "value": "z-score (rata-rata 0, simpangan baku 1)"},
+                        {"label": "Ambang kemiringan", "value": f"|kemiringan| > {SKEWNESS_THRESHOLD}"},
+                        {"label": "Aturan pemilihan k", "value": f"silhouette maksimum (atau {settings.CLUSTERING_K_SELECTION})"},
+                    ],
+                    "models": {
+                        "RFM": ClusteringService._transformation_summary(rfm_metrics),
+                        "LRFM": ClusteringService._transformation_summary(lrfm_metrics),
+                    },
+                },
+            ]
+        )
+        return stages
 
     @staticmethod
     def _transformation_summary(metrics: dict) -> Dict[str, Any]:

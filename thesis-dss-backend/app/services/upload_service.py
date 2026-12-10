@@ -52,9 +52,17 @@ _COLUMN_ALIASES = {
         "transactionid", "transactionnumber", "txnid", "txnumber",
         "invoiceid", "invoiceno", "referenceid", "reference", "trxid",
     ),
+    "transaction_type_field": (
+        "transactiontype", "trxtype", "transactioncategory", "type",
+        "jenistransaksi", "jenistransaction", "tipetransaksi",
+        "transactionkind", "jenis",
+    ),
 }
 
 _PROFILE_SAMPLE_ROWS = 500
+# Above this many distinct values a "transaction type" column is free text
+# (invoice ids, descriptions), so it is not offered as a type filter.
+_MAX_TYPE_VALUES = 20
 
 
 def _normalize_column_name(name: str) -> str:
@@ -343,6 +351,21 @@ class UploadService:
                     f"'{suggestions['date_field']}' yang terlihat seperti tanggal."
                 )
 
+        # Distinct values of the detected type column, so the mapping screen can
+        # ask "which transaction type counts as spending?" instead of making the
+        # user type it blind. A column with too many distinct values is free
+        # text, not a transaction type, so the suggestion is withdrawn instead of
+        # guessed at.
+        type_values: List[str] = []
+        suggested_type = suggestions.get("transaction_type_field")
+        if suggested_type:
+            labels = df[suggested_type].dropna().astype(str).str.strip()
+            distinct = labels[labels != ""].value_counts()
+            if 0 < len(distinct) <= _MAX_TYPE_VALUES:
+                type_values = [str(value) for value in distinct.index]
+            else:
+                suggestions["transaction_type_field"] = None
+
         staging_id = staging_store.put(
             company_id=company_id, df=df, filename=os.path.basename(filename or "upload")
         )
@@ -362,6 +385,7 @@ class UploadService:
             "preview": preview,
             "column_profiles": profiles,
             "suggested_mapping": suggestions,
+            "transaction_type_values": type_values,
             "date_format_detected": date_detection["format"],
             "date_format_ambiguous": bool(date_detection["ambiguous"]),
             "supported_date_formats": ["auto", *DATE_FORMATS.keys()],
@@ -376,6 +400,8 @@ class UploadService:
         amount_field: str,
         transaction_id_field: Optional[str] = None,
         date_format: Optional[str] = None,
+        transaction_type_field: Optional[str] = None,
+        transaction_type_values: Optional[List[str]] = None,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any], List[str]]:
         """
         Validate the mapping against the staged DataFrame and build the
@@ -386,6 +412,11 @@ class UploadService:
         Only the mapped columns are kept, in their RAW form -- cleaning and
         parsing stay in the pipeline so the cleaning report reflects exactly
         what was dropped and why (and can be re-run reproducibly).
+
+        `transaction_type_field` / `transaction_type_values` are the row
+        selection: the pipeline keeps only rows whose type matches, exactly like
+        the notebook's `df[df["Transaction Type"] == "Purchase"]`. The values
+        default to settings.TRANSACTION_TYPE_VALUES when a field is mapped.
         """
         df = staged.df
         columns = [str(c) for c in df.columns]
@@ -395,6 +426,7 @@ class UploadService:
             "date_field": date_field,
             "amount_field": amount_field,
             "transaction_id_field": transaction_id_field,
+            "transaction_type_field": transaction_type_field,
         }
 
         missing = [
@@ -422,6 +454,33 @@ class UploadService:
             raise ValueError(
                 "The transaction ID column must be different from the customer "
                 "ID, transaction date and transaction amount columns."
+            )
+
+        # The type filter is a categorical row selector; pointing it at a
+        # measured column (amount/date/customer) would silently delete nearly
+        # every row.
+        if transaction_type_field and transaction_type_field in required:
+            raise ValueError(
+                "The transaction type column must be different from the customer "
+                "ID, transaction date and transaction amount columns."
+            )
+        if transaction_type_field and transaction_type_field == transaction_id_field:
+            raise ValueError(
+                "The transaction type column must be different from the "
+                "transaction ID column."
+            )
+        if transaction_type_field and not transaction_type_field.strip():
+            transaction_type_field = None
+
+        resolved_type_values = [
+            str(value).strip()
+            for value in (transaction_type_values or settings.TRANSACTION_TYPE_VALUES)
+            if str(value).strip()
+        ]
+        if transaction_type_field and not resolved_type_values:
+            raise ValueError(
+                "A transaction type column was mapped but no value was chosen. "
+                "Pick at least one value (e.g. 'Purchase')."
             )
 
         warnings: List[str] = []
@@ -486,9 +545,25 @@ class UploadService:
                 f"pelanggan diperlukan."
             )
 
+        if transaction_type_field:
+            type_sample = sample[transaction_type_field].dropna().astype(str).str.strip()
+            present = {value.casefold() for value in type_sample.unique()}
+            matched = [v for v in resolved_type_values if v.casefold() in present]
+            if not matched:
+                warnings.append(
+                    f"Tidak ada baris dengan '{transaction_type_field}' bernilai "
+                    f"{', '.join(resolved_type_values)} pada "
+                    f"{len(sample)} baris pertama. Periksa kembali kolom dan nilai "
+                    f"tipe transaksi yang dipilih."
+                )
+
         keep_columns = list(required)
         if transaction_id_field:
             keep_columns.append(transaction_id_field)
+        # The type column has to reach the pipeline: the row selection happens
+        # there, so the report can show how many rows it excluded.
+        if transaction_type_field and transaction_type_field not in keep_columns:
+            keep_columns.append(transaction_type_field)
 
         # When no transaction ID exists, duplicate detection falls back to
         # "identical in every original column" -- so the extra columns have
@@ -511,6 +586,9 @@ class UploadService:
             "field_mapping": {
                 **mapping,
                 "date_format": date_format,
+                "transaction_type_values": resolved_type_values
+                if transaction_type_field
+                else [],
             },
             "quality": {
                 "date_parse_rate": round(date_parse_rate, 4),
@@ -534,6 +612,8 @@ class UploadService:
         transaction_id_field: Optional[str] = None,
         date_format: Optional[str] = None,
         company_id: int = 0,
+        transaction_type_field: Optional[str] = None,
+        transaction_type_values: Optional[List[str]] = None,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         """
         Legacy single-shot path (file bytes in, records out). Kept for
@@ -552,6 +632,8 @@ class UploadService:
             amount_field=amount_field,
             transaction_id_field=transaction_id_field,
             date_format=date_format,
+            transaction_type_field=transaction_type_field,
+            transaction_type_values=transaction_type_values,
         )
         summary["warnings"] = [*warnings, *build_warnings]
         return records, summary

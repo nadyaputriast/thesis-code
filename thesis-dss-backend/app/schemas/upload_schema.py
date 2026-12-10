@@ -20,6 +20,7 @@ class SuggestedMapping(BaseModel):
     date_field: Optional[str] = None
     amount_field: Optional[str] = None
     transaction_id_field: Optional[str] = None
+    transaction_type_field: Optional[str] = None
 
 
 class UploadPreviewResponse(BaseModel):
@@ -41,6 +42,11 @@ class UploadInspectResponse(UploadPreviewResponse):
     filename: str
     column_profiles: List[ColumnProfile] = Field(default_factory=list)
     suggested_mapping: SuggestedMapping = Field(default_factory=SuggestedMapping)
+    transaction_type_values: List[str] = Field(
+        default_factory=list,
+        description="Distinct values of the suggested transaction-type column, so the "
+                    "mapping screen can offer them (e.g. Purchase / Refund / Withdrawal).",
+    )
     date_format_detected: Optional[str] = Field(
         default=None, description="Detected format label for the suggested date column."
     )

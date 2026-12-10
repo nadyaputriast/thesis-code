@@ -98,6 +98,117 @@ def remove_duplicates(records: List[Dict[str, Any]],
         deduped.append(row)
     return deduped, len(records) - len(deduped)
 
+_VALUE_COUNT_LIMIT = 20
+# Public: the upload service labels blank transaction types with the same
+# string, so the counts in the mapping screen and in the pipeline report agree.
+BLANK_LABEL = "(kosong)"
+_BLANK_LABEL = BLANK_LABEL
+
+INCLUDE = "include"
+EXCLUDE = "exclude"
+TRANSACTION_FILTER_MODES = (INCLUDE, EXCLUDE)
+
+
+def filter_transaction_types(records: List[Dict[str, Any]],
+                             field: str,
+                             values: List[str],
+                             mode: str = INCLUDE
+                             ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """
+    Row selection on the transaction-type column, before any cleaning.
+
+    mode="include" (thesis behaviour) keeps ONLY rows whose value is in
+    `values`, equivalent to the notebook's
+        df_raw[df_raw["Transaction Type"].eq("Purchase")]
+
+    mode="exclude" keeps everything EXCEPT rows whose value is in `values`,
+    which is the "process all of it, but drop these" option the user asked
+    for (e.g. analyse every type except Refund and Withdrawal).
+
+    Either way it must run BEFORE deduplication and validation, because that
+    is the order the thesis pipeline uses.
+
+    Why this exists: a bank transaction export mixes Purchases with Refunds,
+    Withdrawals and Transfers. Frequency and Monetary must describe spending
+    only -- a Refund row is not spending, and a Withdrawal would either inflate
+    Monetary or get silently dropped later by the non-positive check, which
+    biases the customer's profile without saying so.
+
+    Matching is case-insensitive and whitespace-trimmed ("PURCHASE",
+    " Purchase" and "purchase" all match "Purchase"), because uploaded files
+    are not consistently formatted.
+
+    Blank values: in include mode they never match (a row whose type is
+    unknown is not provably a purchase, so it is dropped). In exclude mode
+    they are KEPT -- an unknown type is not provably one of the excluded
+    classes. That asymmetry is deliberate and `blank_rows` in the report is
+    there so the UI can warn about it.
+
+    Returns
+    -------
+    (kept_records, report)
+        report keys: field, mode, allowed_values, rows_before, rows_after,
+        kept_rows, excluded_rows, blank_rows, value_counts.
+    """
+    if not field or not str(field).strip():
+        raise ValueError(
+            "filter_transaction_types requires the name of the transaction-type "
+            "column."
+        )
+
+    normalized_mode = str(mode or INCLUDE).strip().lower()
+    if normalized_mode not in TRANSACTION_FILTER_MODES:
+        raise ValueError(
+            f"Unknown transaction filter mode {mode!r}. Expected one of "
+            f"{', '.join(TRANSACTION_FILTER_MODES)}."
+        )
+
+    requested = [str(value).strip() for value in values if str(value).strip()]
+    if not requested:
+        raise ValueError(
+            "filter_transaction_types requires at least one transaction-type "
+            f"value (got {values!r})."
+        )
+    selected = {value.casefold() for value in requested}
+
+    kept: List[Dict[str, Any]] = []
+    counts: Dict[str, int] = {}
+    blank_rows = 0
+
+    for row in records:
+        raw = row.get(field)
+        is_blank = _is_missing(raw)
+        label = _BLANK_LABEL if is_blank else str(raw).strip()
+        counts[label] = counts.get(label, 0) + 1
+        if is_blank:
+            blank_rows += 1
+
+        matches = (not is_blank) and str(raw).strip().casefold() in selected
+        if matches != (normalized_mode == INCLUDE):
+            continue
+        kept.append(row)
+
+    ordered_counts = dict(
+        sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:_VALUE_COUNT_LIMIT]
+    )
+    if len(counts) > _VALUE_COUNT_LIMIT:
+        ordered_counts["(nilai lain)"] = sum(
+            count for label, count in counts.items() if label not in ordered_counts
+        )
+
+    report = {
+        "field": str(field),
+        "mode": normalized_mode,
+        "allowed_values": requested,
+        "rows_before": len(records),
+        "rows_after": len(kept),
+        "kept_rows": len(kept),
+        "excluded_rows": len(records) - len(kept),
+        "blank_rows": blank_rows,
+        "value_counts": ordered_counts,
+    }
+    return kept, report
+
 # Invalid/anomalous record filtering
 def removed_invalid_records(records: List[Dict[str, Any]],
                             required_fields: List[str],

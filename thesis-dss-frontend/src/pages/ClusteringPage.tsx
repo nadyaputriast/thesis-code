@@ -124,10 +124,14 @@ function ElbowChart({
   title,
   points,
   optimalK,
+  elbowK,
 }: {
   title: string
   points: { k: number; wcss: number }[]
+  /** k actually used by the model (silhouette maximum by default). */
   optimalK: number
+  /** k proposed by the elbow detector; reported, usually not the one used. */
+  elbowK?: number | null
 }) {
   const sortedPoints = [...points]
     .filter((point) => Number.isFinite(point.k) && Number.isFinite(point.wcss) && point.wcss >= 0)
@@ -157,6 +161,10 @@ function ElbowChart({
 
   const linePoints = sortedPoints.map((point) => `${x(point.k)},${y(point.wcss)}`).join(' ')
   const selectedPoint = sortedPoints.find((point) => point.k === optimalK)
+  const elbowPoint =
+    elbowK != null && elbowK !== optimalK
+      ? sortedPoints.find((point) => point.k === elbowK)
+      : undefined
 
   return (
     <Panel title={title}>
@@ -164,6 +172,15 @@ function ElbowChart({
         Within-Cluster Sum of Squares untuk setiap k yang diuji. WCSS selalu turun seiring
         bertambahnya k, jadi ini hanya bukti pendukung untuk pemilihan silhouette — bukan
         kriteria pemilihan.
+        {elbowPoint && (
+          <>
+            {' '}
+            Titik <span className="font-medium text-amber-700">elbow (k = {elbowPoint.k})</span>{' '}
+            tetap ditandai untuk perbandingan, sedangkan{' '}
+            <span className="font-medium text-red-700">k = {optimalK}</span> adalah yang benar-benar
+            dipakai model.
+          </>
+        )}
       </p>
 
       <div className="mx-auto w-full max-w-[480px] overflow-x-auto">
@@ -247,14 +264,15 @@ function ElbowChart({
 
           {sortedPoints.map((point) => {
             const isSelected = point.k === optimalK
+            const isElbow = elbowPoint?.k === point.k
 
             return (
               <g key={point.k}>
                 <circle
                   cx={x(point.k)}
                   cy={y(point.wcss)}
-                  fill={isSelected ? '#dc2626' : '#2563eb'}
-                  r={isSelected ? 6 : 4}
+                  fill={isSelected ? '#dc2626' : isElbow ? '#b45309' : '#2563eb'}
+                  r={isSelected || isElbow ? 6 : 4}
                   stroke="white"
                   strokeWidth="1.5"
                 >
@@ -270,7 +288,20 @@ function ElbowChart({
                     x={x(point.k)}
                     y={y(point.wcss) - 12}
                   >
-                    k = {optimalK}
+                    k = {optimalK} (dipakai)
+                  </text>
+                )}
+
+                {isElbow && (
+                  <text
+                    fill="#b45309"
+                    fontSize="11"
+                    fontWeight="600"
+                    textAnchor="middle"
+                    x={x(point.k)}
+                    y={y(point.wcss) - 12}
+                  >
+                    k = {point.k} (elbow)
                   </text>
                 )}
               </g>
@@ -1855,11 +1886,13 @@ function SessionWorkspace({
           >
             <div className="grid gap-5 xl:grid-cols-2">
               <ElbowChart
+                elbowK={result.rfm_details.elbow_k}
                 optimalK={result.rfm_details.optimal_k}
                 points={result.rfm_details.elbow_curve ?? []}
                 title="RFM — Metode elbow"
               />
               <ElbowChart
+                elbowK={result.lrfm_details.elbow_k}
                 optimalK={result.lrfm_details.optimal_k}
                 points={result.lrfm_details.elbow_curve ?? []}
                 title="LRFM — Metode elbow"

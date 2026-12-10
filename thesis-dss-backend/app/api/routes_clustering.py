@@ -21,9 +21,20 @@ def _feature_detail_to_json(detail: dict) -> dict:
     sample_size = detail.get("silhouette_sample_size")
     return {
         "optimal_k": int(detail["optimal_k"]),
+        "elbow_k": int(detail.get("elbow_k", detail["optimal_k"])),
+        "k_best_silhouette": int(detail.get("k_best_silhouette", detail["optimal_k"])),
+        "k_selection_rule": str(detail.get("k_selection_rule", "elbow")),
         "silhouette_score": float(detail["silhouette_score"]),
         "silhouette_sampled": bool(detail.get("silhouette_sampled", False)),
         "silhouette_sample_size": int(sample_size) if sample_size is not None else None,
+        "silhouette_curve": [
+            {
+                "k": int(point["k"]),
+                "silhouette": float(point["silhouette"]),
+                "sampled": bool(point.get("sampled", False)),
+            }
+            for point in detail.get("silhouette_curve", [])
+        ],
         "wcss": float(detail["wcss"]),
         "centroids_raw": detail["centroids_raw"].tolist(),
         "labels": detail["labels"].tolist(),
@@ -83,6 +94,8 @@ def compare_clustering(
             amount_field=field_mapping["amount_field"],
             transaction_id_field=field_mapping.get("transaction_id_field"),
             date_format=field_mapping.get("date_format"),
+            transaction_type_field=field_mapping.get("transaction_type_field"),
+            transaction_type_values=field_mapping.get("transaction_type_values"),
         )
     except ValueError as e:
         # Structural input problems the user can act on: too few customers,
@@ -98,7 +111,6 @@ def compare_clustering(
         "centroids_raw": result["centroids_raw"].tolist(),
         "data_min": result["data_min"].tolist(),
         "data_max": result["data_max"].tolist(),
-        "data_distribution": [arr.tolist() for arr in result["data_distribution"]],
         "preprocessing": result["preprocessing"],
         "rfm_details": _feature_detail_to_json(result["rfm_details"]),
         "lrfm_details": _feature_detail_to_json(result["lrfm_details"]),

@@ -403,7 +403,6 @@ def calculate_vikor_ranking(
         )
         data_min = np.asarray(clustering_result["data_min"], dtype=float)
         data_max = np.asarray(clustering_result["data_max"], dtype=float)
-        data_distribution_raw = clustering_result["data_distribution"]
         winning_model = clustering_result["winning_model"]
     except KeyError as exc:
         raise ApiError(
@@ -447,54 +446,6 @@ def calculate_vikor_ranking(
                 status_code=400,
                 code="invalid_input",
                 message=f"{name} contains NaN or Inf.",
-            )
-
-    try:
-        if not isinstance(data_distribution_raw, (list, tuple)):
-            raise TypeError(
-                f"expected list, got {type(data_distribution_raw).__name__}"
-            )
-        data_distribution = [
-            np.asarray(arr, dtype=float).ravel() for arr in data_distribution_raw
-        ]
-    except (TypeError, ValueError) as exc:
-        raise ApiError(
-            status_code=400,
-            code="upstream_missing",
-            message=(
-                f"Cached clustering result has malformed data_distribution: "
-                f"{exc}. Re-run POST /api/clustering/compare."
-            ),
-        ) from exc
-
-    if len(data_distribution) != n_features:
-        raise ApiError(
-            status_code=400,
-            code="dimension_mismatch",
-            message=(
-                f"data_distribution has {len(data_distribution)} feature "
-                f"arrays but the {winning_model} centroids have {n_features}. "
-                f"Re-run POST /api/clustering/compare."
-            ),
-        )
-    for j, ref in enumerate(data_distribution):
-        if ref.size == 0:
-            raise ApiError(
-                status_code=400,
-                code="invalid_input",
-                message=(
-                    f"data_distribution[{j}] is empty; percentile-rank "
-                    f"normalization needs at least one reference value."
-                ),
-            )
-        if not np.all(np.isfinite(ref)):
-            raise ApiError(
-                status_code=400,
-                code="invalid_input",
-                message=(
-                    f"data_distribution[{j}] contains NaN or Inf. Re-run "
-                    f"POST /api/clustering/compare."
-                ),
             )
 
     weights = np.asarray(fahp_result["vikor_weight_vector"], dtype=float)
@@ -677,7 +628,6 @@ def calculate_vikor_ranking(
             target_vectors=target_vectors,
             data_min=data_min,
             data_max=data_max,
-            data_distribution=data_distribution,
             alternative_labels=alternative_labels,
             beta=beta,
         )

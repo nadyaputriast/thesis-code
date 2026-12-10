@@ -495,6 +495,90 @@ describe('UploadPage submit', () => {
   })
 })
 
+describe('UploadPage transaction-type filter', () => {
+  const INSPECT_WITH_TYPE: UploadInspectResult = {
+    ...INSPECT,
+    n_columns: 5,
+    columns: [...INSPECT.columns, 'txn_type'],
+    suggested_mapping: { ...INSPECT.suggested_mapping, transaction_type_field: 'txn_type' },
+    transaction_type_values: ['Purchase', 'Refund', 'Withdrawal'],
+  }
+
+  it('prefills the suggested type column with Purchase and sends both fields', async () => {
+    const user = userEvent.setup()
+    const fetchMock = makeFetch({ inspect: async () => json(INSPECT_WITH_TYPE) })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await selectFile(user)
+
+    expect(screen.getByRole('combobox', { name: /Kolom tipe transaksi/ })).toHaveValue('txn_type')
+    expect(screen.getByRole('combobox', { name: /Nilai yang dianalisis/ })).toHaveValue('Purchase')
+
+    await user.click(screen.getByRole('button', { name: /Bangun dataset analisis/ }))
+    await waitFor(() => expect(screen.getByText('Sesi siap')).toBeInTheDocument())
+
+    const uploadCall = fetchMock.mock.calls.find(([url]) => url === '/api/upload')
+    const body = (uploadCall?.[1] as RequestInit).body as FormData
+    expect(body.get('transaction_type_field')).toBe('txn_type')
+    expect(body.get('transaction_type_values')).toBe('Purchase')
+  })
+
+  it('sends no type fields when the filter is disabled', async () => {
+    const user = userEvent.setup()
+    const fetchMock = makeFetch({ inspect: async () => json(INSPECT_WITH_TYPE) })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await selectFile(user)
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /Kolom tipe transaksi/ }),
+      '',
+    )
+    expect(screen.queryByRole('combobox', { name: /Nilai yang dianalisis/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Bangun dataset analisis/ }))
+    await waitFor(() => expect(screen.getByText('Sesi siap')).toBeInTheDocument())
+
+    const uploadCall = fetchMock.mock.calls.find(([url]) => url === '/api/upload')
+    const body = (uploadCall?.[1] as RequestInit).body as FormData
+    expect(body.get('transaction_type_field')).toBeNull()
+    expect(body.get('transaction_type_values')).toBeNull()
+  })
+
+  it('falls back to the first available value when the file has no Purchase rows', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      makeFetch({
+        inspect: async () =>
+          json({ ...INSPECT_WITH_TYPE, transaction_type_values: ['Refund', 'Withdrawal'] }),
+      }),
+    )
+    renderPage()
+    await selectFile(user)
+
+    expect(screen.getByRole('combobox', { name: /Nilai yang dianalisis/ })).toHaveValue('Refund')
+    expect(screen.getByText(/Nilai 'Purchase' tidak ada pada kolom ini/)).toBeInTheDocument()
+  })
+
+  it('rejects a type column that collides with a required column', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', makeFetch({ inspect: async () => json(INSPECT_WITH_TYPE) }))
+    renderPage()
+    await selectFile(user)
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /Kolom tipe transaksi/ }),
+      'amount',
+    )
+    await user.click(screen.getByRole('button', { name: /Bangun dataset analisis/ }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Kolom tipe transaksi harus berbeda dari kolom pelanggan, tanggal, jumlah, dan ID transaksi.',
+    )
+  })
+})
+
 describe('UploadPage formatting', () => {
   it('shows em dashes for missing profile values', async () => {
     const user = userEvent.setup()

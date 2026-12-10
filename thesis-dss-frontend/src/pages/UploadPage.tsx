@@ -47,6 +47,7 @@ const ROLE_LABELS = {
   dateField: 'Tanggal transaksi',
   amountField: 'Jumlah',
   transactionIdField: 'ID Transaksi',
+  transactionTypeField: 'Tipe Transaksi',
 } as const
 
 const LOOKS_LIKE_LABELS: Record<ColumnProfile['looks_like'], string> = {
@@ -123,6 +124,8 @@ export default function UploadPage() {
     dateField,
     amountField,
     transactionIdField,
+    transactionTypeField,
+    transactionTypeValue,
     dateFormat,
   } = workflow
 
@@ -153,6 +156,18 @@ export default function UploadPage() {
       if (token !== inspectToken.current) return
 
       const suggestion = parsed.suggested_mapping
+      const typeField = suggestion.transaction_type_field ?? ''
+      const typeValues = parsed.transaction_type_values ?? []
+      // The thesis pipeline analyses Purchase rows only. Prefill that when the
+      // file actually contains the value; otherwise leave the filter off and
+      // let the user pick explicitly (a silent fallback to whatever value
+      // happens to be first would analyse the wrong rows).
+      const defaultTypeValue = typeField
+        ? typeValues.includes('Purchase')
+          ? 'Purchase'
+          : (typeValues[0] ?? '')
+        : ''
+
       setWorkflow((current) => ({
         ...current,
         file: selected,
@@ -162,6 +177,8 @@ export default function UploadPage() {
         dateField: suggestion.date_field ?? '',
         amountField: suggestion.amount_field ?? '',
         transactionIdField: suggestion.transaction_id_field ?? '',
+        transactionTypeField: typeField,
+        transactionTypeValue: defaultTypeValue,
         // An ambiguous file (both DD/MM and MM/DD parse) must not lock in the
         // server's guess silently; leave it on auto and let the user decide.
         dateFormat:
@@ -194,6 +211,8 @@ export default function UploadPage() {
       dateField: '',
       amountField: '',
       transactionIdField: '',
+      transactionTypeField: '',
+      transactionTypeValue: '',
       dateFormat: 'auto',
     })
 
@@ -207,6 +226,12 @@ export default function UploadPage() {
     body.set('date_field', dateField)
     body.set('amount_field', amountField)
     if (transactionIdField) body.set('transaction_id_field', transactionIdField)
+    if (transactionTypeField) {
+      body.set('transaction_type_field', transactionTypeField)
+      // Leaving the value empty makes the backend fall back to its configured
+      // default (Purchase), which is exactly what the UI label promises.
+      if (transactionTypeValue) body.set('transaction_type_values', transactionTypeValue)
+    }
     body.set('date_format', dateFormat || 'auto')
 
     return apiRequest<UploadResult>('/api/upload', { method: 'POST', body })
@@ -266,6 +291,15 @@ export default function UploadPage() {
       })
       return
     }
+    if (transactionTypeField) {
+      if (mapped.includes(transactionTypeField) || transactionTypeField === transactionIdField) {
+        setError({
+          message: 'Kolom tipe transaksi harus berbeda dari kolom pelanggan, tanggal, jumlah, dan ID transaksi.',
+          code: 'invalid_mapping',
+        })
+        return
+      }
+    }
     if (mapped.some((column) => !inspect.columns.includes(column))) {
       setError({
         message: 'Salah satu kolom yang dipilih tidak ada di file yang dibaca. Baca ulang file.',
@@ -311,6 +345,20 @@ export default function UploadPage() {
   }
 
   const profiles = inspect?.column_profiles ?? []
+  const suggestedTypeField = inspect?.suggested_mapping.transaction_type_field ?? ''
+  // The backend only reports distinct values for the column it suggested; if
+  // the user points at another column we cannot know its values, so we fall
+  // back to a free-text field instead of showing wrong options. Never mutate
+  // the array from `inspect` -- it is the server response object.
+  const knownTypeValues: string[] =
+    transactionTypeField && transactionTypeField === suggestedTypeField
+      ? (inspect?.transaction_type_values ?? [])
+      : []
+  const typeValueOptions =
+    transactionTypeValue && !knownTypeValues.includes(transactionTypeValue)
+      ? [transactionTypeValue, ...knownTypeValues]
+      : knownTypeValues
+  const hasPurchaseValue = typeValueOptions.includes('Purchase')
   const usedAs = (column: string): string =>
     (Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[])
       .filter((key) => workflow[key] === column)
@@ -405,6 +453,88 @@ export default function UploadPage() {
                   profiles={profiles}
                   value={transactionIdField}
                 />
+              </div>
+
+              <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
+                <p className="mb-3 text-sm font-medium text-slate-700">Penyaringan tipe transaksi</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                    <span>Kolom tipe transaksi (opsional)</span>
+                    <select
+                      className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                      onChange={(event) => {
+                        const field = event.target.value
+                        const options =
+                          field && field === suggestedTypeField
+                            ? (inspect.transaction_type_values ?? [])
+                            : []
+                        setWorkflow((current) => ({
+                          ...current,
+                          transactionTypeField: field,
+                          // Keep the control valid: a filter without a value
+                          // would silently fall back to the server default.
+                          transactionTypeValue: field
+                            ? options.includes('Purchase')
+                              ? 'Purchase'
+                              : (options[0] ?? '')
+                            : '',
+                        }))
+                      }}
+                      value={transactionTypeField}
+                    >
+                      <option value="">Semua tipe (tanpa penyaringan)</option>
+                      {inspect.columns.map((column) => (
+                        <option key={column} value={column}>{column}</option>
+                      ))}
+                    </select>
+                    <span className="block text-xs font-normal leading-5 text-slate-500">
+                      Analisis thesis hanya memakai transaksi <code>Purchase</code>; baris Refund,
+                      Withdrawal, dan lainnya dibuang sebelum deduplikasi dan validasi.
+                    </span>
+                  </label>
+
+                  {transactionTypeField && (
+                    <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                      <span>Nilai yang dianalisis</span>
+                      {typeValueOptions.length > 0 ? (
+                        <select
+                          className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                          onChange={(event) =>
+                            setWorkflow((current) => ({
+                              ...current,
+                              transactionTypeValue: event.target.value,
+                            }))
+                          }
+                          value={transactionTypeValue}
+                        >
+                          {typeValueOptions.map((value) => (
+                            <option key={value} value={value}>{value}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                          onChange={(event) =>
+                            setWorkflow((current) => ({
+                              ...current,
+                              transactionTypeValue: event.target.value,
+                            }))
+                          }
+                          placeholder="Purchase"
+                          type="text"
+                          value={transactionTypeValue}
+                        />
+                      )}
+                      <span className="block text-xs font-normal leading-5 text-slate-500">
+                        {typeValueOptions.length > 0
+                          ? hasPurchaseValue
+                            ? 'Hanya baris dengan nilai ini yang masuk ke deduplikasi, pembersihan, dan fitur RFM/LRFM.'
+                            : "Nilai 'Purchase' tidak ada pada kolom ini. Periksa pilihan sebelum melanjutkan."
+                          : 'Nilai pada kolom ini tidak terbaca saat inspeksi; tulis persis seperti di file. Kosongkan untuk memakai bawaan server (Purchase).'}
+                      </span>
+                    </label>
+                  )}
+                </div>
               </div>
 
               <label className="block max-w-md space-y-1.5 text-sm font-medium text-slate-700">
@@ -526,6 +656,13 @@ export default function UploadPage() {
                   {result.field_mapping.transaction_id_field
                     ? `, ID transaksi ${String(result.field_mapping.transaction_id_field)}`
                     : ' (tanpa ID transaksi: deteksi duplikat seluruh baris)'}
+                  {result.field_mapping.transaction_type_field
+                    ? `, tipe transaksi ${String(result.field_mapping.transaction_type_field)} = ${
+                        Array.isArray(result.field_mapping.transaction_type_values)
+                          ? (result.field_mapping.transaction_type_values as string[]).join(', ')
+                          : 'Purchase'
+                      }`
+                    : ' (tanpa penyaringan tipe transaksi)'}
                 </dd>
               </div>
               <div>

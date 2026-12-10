@@ -18,6 +18,7 @@ if project_root not in sys.path:
 from app.core.preprocessing.data_cleaning import (
     remove_duplicates,
     removed_invalid_records,
+    filter_transaction_types,
     iqr_bounds,
     cap_outliers_iqr,
     cap_outlier_iqr_matrix,
@@ -184,6 +185,44 @@ def test_cap_outliers_iqr_matrix_subset_of_columns():
 
 
 
+def test_filter_transaction_types_matches_case_and_whitespace():
+    print("\n--- Test 10: filter_transaction_types keeps only the requested type ---")
+    records = [
+        {"txn_id": "A1", "type": "Purchase", "amount": 100},
+        {"txn_id": "A2", "type": "Refund", "amount": 100},
+        {"txn_id": "A3", "type": "purchase", "amount": 50},
+        {"txn_id": "A4", "type": " Purchase ", "amount": 50},
+        {"txn_id": "A5", "type": "Withdrawal", "amount": 200},
+        {"txn_id": "A6", "type": None, "amount": 200},
+        {"txn_id": "A7", "amount": 200},  # column missing entirely
+    ]
+    kept, report = filter_transaction_types(records, "type", ["Purchase"])
+
+    ok1 = assert_true([row["txn_id"] for row in kept] == ["A1", "A3", "A4"],
+                      f"3 purchases kept, case/whitespace normalized (got {[r['txn_id'] for r in kept]})")
+    ok2 = assert_true(report["rows_before"] == 7 and report["rows_after"] == 3,
+                      "row counts reported")
+    ok3 = assert_true(report["excluded_rows"] == 4, "4 rows excluded")
+    ok4 = assert_true(report["value_counts"].get("(kosong)") == 2,
+                      f"blank/missing type counted separately (got {report['value_counts']})")
+    ok5 = assert_true(report["field"] == "type" and report["allowed_values"] == ["Purchase"],
+                      "field and allowed values echoed back")
+
+    try:
+        filter_transaction_types(records, "", ["Purchase"])
+        ok6 = False
+    except ValueError:
+        ok6 = True
+    try:
+        filter_transaction_types(records, "type", [])
+        ok7 = False
+    except ValueError:
+        ok7 = True
+    ok8 = assert_true(ok6 and ok7, "blank field / empty allowed values are rejected")
+
+    assert ok1 and ok2 and ok3 and ok4 and ok5 and ok8
+
+
 if __name__ == "__main__":
     test_remove_duplicates_exact_key()
     test_remove_duplicates_no_dupes()
@@ -194,4 +233,5 @@ if __name__ == "__main__":
     test_cap_outliers_iqr_no_outliers_is_noop()
     test_cap_outliers_iqr_matrix_all_columns_independent_fences()
     test_cap_outliers_iqr_matrix_subset_of_columns()
+    test_filter_transaction_types_matches_case_and_whitespace()
     print("\nAll data_cleaning tests completed.")

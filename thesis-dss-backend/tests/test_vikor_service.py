@@ -9,16 +9,12 @@ from app.services.vikor_service import (
     BASE_BETA,
     BASE_V,
     VikorService,
-    _percentile_rank_normalize,
+    _minmax_normalize,
 )
 
 
 def _fixture_inputs(clustering_result, fahp_result):
     centroids = np.asarray(clustering_result["centroids_raw"], dtype=float)
-    distribution = [
-        np.asarray(values, dtype=float)
-        for values in clustering_result["data_distribution"]
-    ]
     return (
         np.asarray(metadata_repo.VIKOR_DECISION_MATRIX, dtype=float),
         np.asarray(fahp_result["vikor_weight_vector"], dtype=float),
@@ -27,50 +23,63 @@ def _fixture_inputs(clustering_result, fahp_result):
         np.asarray(metadata_repo.get_target_vectors_matrix("RFM"), dtype=float),
         np.asarray(clustering_result["data_min"], dtype=float),
         np.asarray(clustering_result["data_max"], dtype=float),
-        distribution,
         list(metadata_repo.VIKOR_STRATEGY_LABELS),
     )
 
 
-# ------------------------------------------------------- percentile transform
+# ------------------------------------------------------- min-max transform
 
-def test_percentile_rank_normalize_is_an_empirical_cdf():
+def test_minmax_normalize_matches_the_notebook_formula():
     centroids = np.array([[10.0], [20.0], [35.0]])
-    distribution = [[10.0, 20.0, 30.0, 40.0]]
 
-    out = _percentile_rank_normalize(centroids, distribution)
+    out = _minmax_normalize(centroids, np.array([0.0]), np.array([40.0]))
 
-    assert out.shape == (3, 1)
-    assert out[:, 0].tolist() == pytest.approx([0.25, 0.5, 0.75])
+    expected = (np.array([10.0, 20.0, 35.0]) - 0.0) / (40.0 - 0.0 + 1e-9)
+    np.testing.assert_allclose(out[:, 0], expected)
+    np.testing.assert_allclose(out[:, 0], [0.25, 0.5, 0.875])
 
 
-def test_percentile_rank_normalize_counts_ties_with_side_right():
-    out = _percentile_rank_normalize(
-        np.array([[10.0]]), [[10.0, 10.0, 20.0]]
+def test_minmax_normalize_pins_the_population_extremes_to_zero_and_one():
+    out = _minmax_normalize(
+        np.array([[5.0, 7.0], [5.0, 2.0]]),
+        np.array([5.0, 2.0]),
+        np.array([5.0, 7.0]),
     )
-    assert out[0, 0] == pytest.approx(2.0 / 3.0)
-
-
-def test_percentile_rank_normalize_handles_multiple_features():
-    centroids = np.array([[10.0, 2.0], [90.0, 8.0]])
-    distribution = [[10.0, 50.0, 90.0], [2.0, 5.0, 8.0]]
-
-    out = _percentile_rank_normalize(centroids, distribution)
-    np.testing.assert_allclose(out, [[1 / 3, 1 / 3], [1.0, 1.0]])
-
-
-def test_percentile_rank_normalize_rejects_bad_shapes():
-    with pytest.raises(ValueError, match="2-D"):
-        _percentile_rank_normalize(np.array([1.0, 2.0]), [[1.0], [2.0]])
-    with pytest.raises(ValueError, match="NaN or Inf"):
-        _percentile_rank_normalize(np.array([[np.nan]]), [[1.0]])
-    with pytest.raises(ValueError, match="length must match"):
-        _percentile_rank_normalize(np.array([[1.0, 2.0]]), [[1.0]])
-
-
-def test_percentile_rank_normalize_empty_reference_yields_zero():
-    out = _percentile_rank_normalize(np.array([[5.0]]), [[np.nan]])
+    # A zero-width feature carries no positional signal and becomes 0.0.
     assert out[0, 0] == 0.0
+    assert out[1, 0] == 0.0
+    # A real range maps min -> 0, max -> 1.
+    assert out[0, 1] == pytest.approx(1.0)
+    assert out[1, 1] == pytest.approx(0.0)
+
+
+def test_minmax_normalize_handles_multiple_features():
+    centroids = np.array([[10.0, 2.0], [90.0, 8.0]])
+    data_min = np.array([10.0, 2.0])
+    data_max = np.array([90.0, 8.0])
+
+    out = _minmax_normalize(centroids, data_min, data_max)
+
+    np.testing.assert_allclose(out, [[0.0, 0.0], [1.0, 1.0]])
+
+
+def test_minmax_normalize_rejects_bad_inputs():
+    with pytest.raises(ValueError, match="2-D"):
+        _minmax_normalize(np.array([1.0, 2.0]), np.array([0.0]), np.array([1.0]))
+    with pytest.raises(ValueError, match="NaN or Inf"):
+        _minmax_normalize(np.array([[np.nan]]), np.array([0.0]), np.array([1.0]))
+    with pytest.raises(ValueError, match="one entry per centroid feature"):
+        _minmax_normalize(
+            np.array([[1.0, 2.0]]), np.array([0.0]), np.array([1.0])
+        )
+    with pytest.raises(ValueError, match="NaN or Inf"):
+        _minmax_normalize(
+            np.array([[1.0]]), np.array([np.nan]), np.array([1.0])
+        )
+    with pytest.raises(ValueError, match="greater than or equal"):
+        _minmax_normalize(
+            np.array([[1.0]]), np.array([2.0]), np.array([1.0])
+        )
 
 
 # --------------------------------------------------------------- global VIKOR
@@ -167,7 +176,6 @@ def test_execute_pipeline_ranks_every_cluster_and_caches_the_sweep(
         targets,
         data_min,
         data_max,
-        distribution,
         labels,
     ) = _fixture_inputs(clustering_result, fahp_result)
 
@@ -180,7 +188,6 @@ def test_execute_pipeline_ranks_every_cluster_and_caches_the_sweep(
         target_vectors=targets,
         data_min=data_min,
         data_max=data_max,
-        data_distribution=distribution,
         alternative_labels=labels,
     )
 
@@ -225,7 +232,6 @@ def test_execute_pipeline_accepts_boundary_betas_and_labels_shorter_than_alterna
         targets,
         data_min,
         data_max,
-        distribution,
         _,
     ) = _fixture_inputs(clustering_result, fahp_result)
 
@@ -239,7 +245,6 @@ def test_execute_pipeline_accepts_boundary_betas_and_labels_shorter_than_alterna
             target_vectors=targets,
             data_min=data_min,
             data_max=data_max,
-            data_distribution=distribution,
             alternative_labels=["Only one"],
             beta=beta,
         )
@@ -274,7 +279,6 @@ def test_execute_pipeline_rejects_off_grid_beta(
         targets,
         data_min,
         data_max,
-        distribution,
         labels,
     ) = _fixture_inputs(clustering_result, fahp_result)
 
@@ -288,7 +292,6 @@ def test_execute_pipeline_rejects_off_grid_beta(
             target_vectors=targets,
             data_min=data_min,
             data_max=data_max,
-            data_distribution=distribution,
             alternative_labels=labels,
             beta=beta,
         )

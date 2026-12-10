@@ -330,7 +330,7 @@ describe('VikorPage calculation', () => {
     const post = fetchMock.mock.calls.find(
       ([url, init]) => String(url).startsWith('/api/vikor/calculate') && init?.method === 'POST',
     )
-    expect(post?.[0]).toBe('/api/vikor/calculate?session_id=session-1&beta=0.7')
+    expect(post?.[0]).toBe('/api/vikor/calculate?session_id=session-1&beta=0.8')
     expect(screen.getByText(/Dihitung dari hasil clustering dan FAHP saat ini/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Cluster 1 · peringkat kompromi' })).toBeInTheDocument()
     expect(screen.getAllByText('Diskon').length).toBeGreaterThan(0)
@@ -443,7 +443,7 @@ describe('VikorPage cached result', () => {
     expect(
       await screen.findByText(/Hasil tersimpan ini dibuat sebelum skenario dasar dicatat/),
     ).toBeInTheDocument()
-    expect(screen.getByText(/bawaan v = 0,5 dan β = 0,7/)).toBeInTheDocument()
+    expect(screen.getByText(/bawaan v = 0,5 dan β = 0,8/)).toBeInTheDocument()
   })
 })
 
