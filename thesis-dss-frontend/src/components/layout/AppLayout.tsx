@@ -4,7 +4,6 @@ import {
   BarChart3,
   Check,
   ChevronDown,
-  ChevronLeft,
   Download,
   History,
   ListOrdered,
@@ -12,6 +11,8 @@ import {
   LogOut,
   Menu,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   Scale,
   Settings,
   Upload,
@@ -177,70 +178,10 @@ function PipelineProgress({ state }: { state: PipelineState }) {
   )
 }
 
-function SidebarToggle({
-  collapsed,
-  onToggle,
-  isMobile,
-  sidebarOpen,
-  onCloseMobile,
-}: {
-  collapsed: boolean
-  onToggle: () => void
-  isMobile: boolean
-  sidebarOpen: boolean
-  onCloseMobile: () => void
-}) {
-  if (isMobile) {
-    return (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onCloseMobile}
-              aria-label={sidebarOpen ? 'Tutup sidebar' : 'Buka sidebar'}
-              className="lg:hidden"
-            >
-              {sidebarOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" align="center">
-            {sidebarOpen ? 'Tutup sidebar' : 'Buka sidebar'}
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    )
-  }
-
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onToggle}
-            aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-            className="absolute -right-2 top-4 lg:hidden sm:block transition-transform duration-200"
-            style={{ transform: collapsed ? 'rotate(180deg)' : 'rotate(0deg)' }}
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="right" align="center">
-          {collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  )
-}
-
 function NavItem({
   label,
   path,
   Icon,
-  isActive,
   busy,
   collapsed,
   onClick,
@@ -248,37 +189,30 @@ function NavItem({
   label: string
   path: string
   Icon: React.ComponentType<{ className?: string }>
-  isActive: boolean
   busy: boolean
   collapsed: boolean
   onClick: (event: React.MouseEvent<HTMLAnchorElement>) => void
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger>
-        <NavLink
-          aria-disabled={busy}
-          aria-current={isActive ? 'page' : undefined}
-          className={`flex h-10 items-center gap-3 border-l-2 px-3 text-sm transition-colors ${
-            isActive
-              ? 'border-blue-600 bg-blue-50 font-medium text-blue-700 dark:bg-blue-900/20 dark:text-blue-400'
-              : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
-          } ${busy ? 'pointer-events-none opacity-50' : ''}`}
-          key={path}
-          onClick={onClick}
-          tabIndex={busy ? -1 : undefined}
-          to={path}
-        >
-          <Icon aria-hidden="true" className="size-4 shrink-0 flex-shrink-0" />
-          {!collapsed && <span className="truncate">{label}</span>}
-        </NavLink>
-      </TooltipTrigger>
-      {collapsed && (
-        <TooltipContent side="right" align="center">
-          {label}
-        </TooltipContent>
-      )}
-    </Tooltip>
+    <NavLink
+      aria-disabled={busy}
+      aria-label={collapsed ? label : undefined}
+      title={collapsed ? label : undefined}
+      className={({ isActive }) =>
+        `flex h-10 items-center gap-3 border-l-2 px-3 text-sm transition-colors ${
+          isActive
+            ? 'border-primary bg-primary/10 font-medium text-primary'
+            : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
+        } ${busy ? 'pointer-events-none opacity-50' : ''} ${collapsed ? 'justify-center px-0' : ''}`
+      }
+      key={path}
+      onClick={onClick}
+      tabIndex={busy ? -1 : undefined}
+      to={path}
+    >
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      {!collapsed && <span className="truncate">{label}</span>}
+    </NavLink>
   )
 }
 
@@ -380,22 +314,36 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
 
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            {/* Mobile menu button */}
-            {isMobile && (
+            {/* Sidebar toggle: drawer on mobile, collapse on desktop */}
+            {isMobile ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setSidebarOpen((open) => !open)}
+                aria-label={sidebarOpen ? 'Tutup sidebar' : 'Buka sidebar'}
+              >
+                {sidebarOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+              </Button>
+            ) : (
               <Tooltip>
-                <TooltipTrigger>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setSidebarOpen(true)}
-                    aria-label="Buka sidebar"
-                    className="lg:hidden"
-                  >
-                    <Menu className="h-5 w-5" aria-hidden="true" />
-                  </Button>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+                      aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+                    />
+                  }
+                >
+                  {sidebarCollapsed ? (
+                    <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
+                  ) : (
+                    <PanelLeftClose className="h-5 w-5" aria-hidden="true" />
+                  )}
                 </TooltipTrigger>
                 <TooltipContent side="bottom" align="center">
-                  Buka sidebar
+                  {sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
                 </TooltipContent>
               </Tooltip>
             )}
@@ -476,10 +424,22 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
 
         <div className="flex min-h-0 flex-1">
           <aside
-            className={`${sidebarWidth} ${sidebarTransition} shrink-0 border-r border-border bg-sidebar py-4 ${isMobile ? 'fixed left-0 top-14 z-50 h-[calc(100vh-3.5rem)] shadow-xl' : 'hidden sm:block'}`}
+            className={`${isMobile ? 'w-60' : sidebarWidth} ${sidebarTransition} shrink-0 border-r border-border bg-sidebar py-4 ${isMobile ? 'fixed left-0 top-14 z-50 h-[calc(100vh-3.5rem)] shadow-xl' : 'hidden sm:block'}`}
             style={{ transform: isMobile && !sidebarOpen ? 'translateX(-100%)' : 'translateX(0)' }}
             aria-label="Navigasi utama"
           >
+            {isMobile && (
+              <div className="mb-2 flex justify-end px-2">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label="Tutup sidebar"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </Button>
+              </div>
+            )}
             <nav className="space-y-1 px-2" aria-label="Navigasi utama">
               {navigationItems.map(({ label, path, icon: Icon }) => (
                 <NavItem
@@ -487,31 +447,17 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
                   label={label}
                   path={path}
                   Icon={Icon}
-                  isActive={path === window.location.pathname}
                   busy={busy}
-                  collapsed={sidebarCollapsed}
+                  collapsed={sidebarCollapsed && !isMobile}
                   onClick={handleNavClick}
                 />
               ))}
             </nav>
-
-            {/* Sidebar toggle button (desktop only) */}
-            {!isMobile && (
-              <SidebarToggle
-                collapsed={sidebarCollapsed}
-                onToggle={() => setSidebarCollapsed((prev) => !prev)}
-                isMobile={isMobile}
-                sidebarOpen={sidebarOpen}
-                onCloseMobile={() => setSidebarOpen(false)}
-              />
-            )}
           </aside>
 
           <main
             aria-busy={busy}
-            className={`flex-1 overflow-y-auto bg-background/50 p-6 transition-all duration-300 ease-in-out ${
-              sidebarCollapsed && !isMobile ? 'lg:ml-16' : 'lg:ml-60'
-            }`}
+            className="flex-1 overflow-y-auto bg-background p-6"
           >
             <UploadWorkflowProvider>
               <Outlet />
