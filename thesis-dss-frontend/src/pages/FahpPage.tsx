@@ -429,7 +429,7 @@ function ConsistencyBadge({ cr }: { cr: number }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-        ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+        ok ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
       }`}
     >
       {ok
@@ -445,7 +445,7 @@ function OverallConsistencyBadge({ levels }: { levels: FahpConsistencyLevel[] })
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-        ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
+        ok ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
       }`}
     >
       {ok
@@ -476,11 +476,11 @@ function LevelCard({
   onChange: (index: number, value: string) => void
 }) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+    <section className="rounded-lg border border-border bg-card">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <h2 className="text-base font-semibold text-foreground">{title}</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {source ? `${source} · ` : ''}
             {criteria.length} kriteria ·{' '}
             {comparisons.length} perbandingan
@@ -489,13 +489,13 @@ function LevelCard({
         {criteria.length >= 2 ? (
           <ConsistencyBadge cr={cr} />
         ) : (
-          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+          <span className="rounded-full bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
             butuh minimal 2 kriteria
           </span>
         )}
       </header>
 
-      <div className="divide-y divide-slate-100">
+      <div className="divide-y divide-border">
         {comparisons.map((comparison, index) => {
           const first = criteria[comparison.i]
           const second = criteria[comparison.j]
@@ -517,16 +517,16 @@ function LevelCard({
               className="grid gap-2 px-5 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] sm:items-center"
               key={`${comparison.i}-${comparison.j}`}
             >
-              <span className="min-w-0 text-slate-700">
-                <span className="font-medium text-slate-900">{first.display}</span>
-                <span className="mx-2 text-slate-400">vs</span>
-                <span className="font-medium text-slate-900">{second.display}</span>
+              <span className="min-w-0 text-foreground">
+                <span className="font-medium text-foreground">{first.display}</span>
+                <span className="mx-2 text-muted-foreground">vs</span>
+                <span className="font-medium text-foreground">{second.display}</span>
               </span>
 
               <span className="block min-w-0">
                 <span className="flex items-center gap-3">
                   <span
-                    className="w-24 shrink-0 truncate text-right text-xs text-slate-500"
+                    className="w-24 shrink-0 truncate text-right text-xs text-muted-foreground"
                     title={second.display}
                   >
                     {second.display}
@@ -549,15 +549,15 @@ function LevelCard({
                     value={sliderValue}
                   />
                   <span
-                    className="w-24 shrink-0 truncate text-xs text-slate-500"
+                    className="w-24 shrink-0 truncate text-xs text-muted-foreground"
                     title={first.display}
                   >
                     {first.display}
                   </span>
                 </span>
-                <span className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                <span className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                   <span className="truncate">{second.display} lebih penting</span>
-                  <span className="shrink-0 font-medium text-slate-700">{judgment}</span>
+                  <span className="shrink-0 font-medium text-foreground">{judgment}</span>
                   <span className="truncate">{first.display} lebih penting</span>
                 </span>
               </span>
@@ -600,9 +600,9 @@ function NodeLabelInput({
     <span className="flex min-w-0 flex-wrap items-center gap-2">
       <input
         aria-label="Label kriteria"
-        className={`h-8 w-56 max-w-full rounded-md border px-2 text-sm text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100 ${
-          labelError ? 'border-red-400' : 'border-slate-300'
-        } disabled:bg-slate-50`}
+        className={`h-8 w-56 max-w-full rounded-md border px-2 text-sm text-foreground outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100 ${
+          labelError ? 'border-red-400' : 'border-input'
+        } disabled:bg-muted`}
         disabled={disabled}
         onBlur={commit}
         onChange={(event) => setDraft(event.target.value)}
@@ -619,7 +619,7 @@ function NodeLabelInput({
         title="Label ini dikirim apa adanya ke backend dan menjadi kunci vektor bobot."
         value={draft}
       />
-      {labelError && <span className="text-xs text-red-600">{labelError}</span>}
+      {labelError && <span className="text-xs text-red-600 dark:text-red-400">{labelError}</span>}
     </span>
   )
 }
@@ -660,24 +660,24 @@ function TreeRow({
     <li
       className={
         parent
-          ? 'relative before:absolute before:-left-4 before:top-5 before:h-px before:w-4 before:bg-slate-200'
+          ? 'relative before:absolute before:-left-4 before:top-5 before:h-px before:w-4 before:bg-muted'
           : undefined
       }
     >
       <div
         className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 transition-colors ${
           isRoot
-            ? 'border-blue-200 bg-blue-50'
+            ? 'border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40'
             : isGroup
-              ? 'border-slate-200 bg-white hover:border-slate-300'
-              : 'border-slate-100 bg-slate-50'
+              ? 'border-border bg-card hover:border-input'
+              : 'border-border bg-muted'
         }`}
       >
         {isGroup ? (
           <button
             aria-expanded={!isCollapsed}
             aria-label={`${isCollapsed ? 'Buka' : 'Tutup'} ${displayLabel}`}
-            className="rounded p-0.5 text-slate-500 hover:bg-slate-100"
+            className="rounded p-0.5 text-muted-foreground hover:bg-muted"
             onClick={() => onToggleCollapse(node.id)}
             type="button"
           >
@@ -701,43 +701,43 @@ function TreeRow({
         ) : (
           <span className="min-w-0">
             <span
-              className={`block text-sm text-slate-900 ${isGroup ? 'font-semibold' : ''}`}
+              className={`block text-sm text-foreground ${isGroup ? 'font-semibold' : ''}`}
               title={isRoot ? undefined : `Label API: ${node.label}`}
             >
               {displayLabel}
             </span>
             {isRoot && (
-              <span className="block text-xs text-slate-500">Pemilihan strategi pemasaran</span>
+              <span className="block text-xs text-muted-foreground">Pemilihan strategi pemasaran</span>
             )}
           </span>
         )}
 
         {!isRoot && (
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
             {hierarchyLevelLabel(depth)}
           </span>
         )}
 
         {isGroup ? (
           <>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-muted-foreground">
               {node.children.length} anak
             </span>
             {node.children.length === 1 && (
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+              <span className="rounded-full bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
                 butuh minimal 2 anak
               </span>
             )}
           </>
         ) : (
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
             daun
           </span>
         )}
 
         {showWeight && (
           <span
-            className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700"
+            className="rounded-full bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300"
             title={
               isGroup
                 ? "Jumlah bobot global kriteria daun di bawah grup ini"
@@ -751,7 +751,7 @@ function TreeRow({
         {editing && (
           <span className="ml-auto flex flex-wrap items-center gap-1">
             <button
-              className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded border border-input bg-card px-2 py-1 text-xs font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
               disabled={disabled || node.children.length >= 10}
               onClick={() => onAdd(node.id)}
               type="button"
@@ -760,7 +760,7 @@ function TreeRow({
             </button>
             {parent && (
               <button
-                className="rounded border border-red-200 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded border border-red-200 dark:border-red-900 bg-card px-2 py-1 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:bg-red-950/40 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={disabled}
                 onClick={() => {
                   if (
@@ -783,7 +783,7 @@ function TreeRow({
       </div>
 
       {isGroup && !isCollapsed && (
-        <ul className="ml-4 mt-2 list-none space-y-2 border-l border-slate-200 pl-4">
+        <ul className="ml-4 mt-2 list-none space-y-2 border-l border-border pl-4">
           {node.children.map((child) => (
             <TreeRow
               collapsed={collapsed}
@@ -1073,7 +1073,7 @@ function FahpWorkspace({
   return (
     <>
       {status === 'checking' && (
-        <p className="flex items-center gap-2 text-sm text-slate-600">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
           Memvalidasi sesi dan memuat hasil tersimpan…
         </p>
@@ -1087,10 +1087,10 @@ function FahpWorkspace({
 
       {status === 'ready' && session && (
         <div className="space-y-5">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             {session.upload?.filename ? (
               <>
-                Dataset: <span className="font-medium text-slate-900">{session.upload.filename}</span>
+                Dataset: <span className="font-medium text-foreground">{session.upload.filename}</span>
                 {' · '}
               </>
             ) : null}
@@ -1099,13 +1099,13 @@ function FahpWorkspace({
           </p>
 
           <Panel title="Cara bobot hierarki dihitung">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               Setiap tingkat dibandingkan secara berpasangan dengan skala Saaty 1–9. Solver
               fuzzy LLSM termodifikasi mengekstrak bobot fuzzy, defuzzifikasi CoA mengubahnya
               menjadi bobot lokal crisp, dan bobot global kriteria daun adalah hasil perkalian
               menurun sepanjang pohon. Suatu tingkat diterima hanya jika CR ≤ 0.1.
             </p>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-2 text-sm text-muted-foreground">
               Formulir dimulai dari hierarki proposal (Tabel 9.2–9.4). Gunakan Ubah hierarki
               untuk mengganti nama, menambah, atau menghapus kriteria. CR di bawah setiap
               matriks perbandingan dihitung ulang secara langsung; server memeriksa ulang
@@ -1117,12 +1117,12 @@ function FahpWorkspace({
           <Panel title="Hierarki">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-muted-foreground">
                   Pohon mengikuti bentuk AHP: tujuan → kriteria → subkriteria. Grup adalah
                   kriteria yang memiliki anak; daun adalah kriteria dengan bobot global. Label
                   dikirim apa adanya dan harus unik karena menjadi kunci vektor bobot.
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Nama tampilan dibuat ramah; Ubah hierarki menampilkan label API yang
                   sebenarnya karena label itulah yang menjadi kunci vektor bobot. Mengubah
                   struktur mempertahankan penilaian untuk pasangan yang masih ada. Pasangan baru
@@ -1132,7 +1132,7 @@ function FahpWorkspace({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
-                  className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center rounded-md border border-input bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={busy || groups.length === 0}
                   onClick={allCollapsed ? expandAll : collapseAll}
                   type="button"
@@ -1140,7 +1140,7 @@ function FahpWorkspace({
                   {allCollapsed ? 'Buka semua' : 'Tutup semua'}
                 </button>
                 <button
-                  className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center rounded-md border border-input bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={busy}
                   onClick={() => setEditing((current) => !current)}
                   type="button"
@@ -1167,14 +1167,14 @@ function FahpWorkspace({
             </ul>
 
             {validationError && (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 {validationError}
               </p>
             )}
 
             {!matchesVikorDefaults && (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 Label daun ini bukan delapan label default. Hasil FAHP tetap valid, tetapi
                 matriks keputusan default VIKOR memiliki kolom tetap, sehingga halaman VIKOR
@@ -1185,8 +1185,8 @@ function FahpWorkspace({
 
           <div className="space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">Matriks perbandingan berpasangan</h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <h2 className="text-base font-semibold text-foreground">Matriks perbandingan berpasangan</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
                 Geser ke arah kriteria yang lebih penting. Titik tengah berarti sama penting;
                 jarak dari titik tengah adalah intensitas Saaty (1–9). Server menerima arah
                 beserta intensitas bilangan bulat, sehingga penilaian 1/3 tidak pernah dibulatkan
@@ -1220,18 +1220,18 @@ function FahpWorkspace({
           </div>
 
           <Panel title="Jalankan perhitungan">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               Perhitungan ini menggantikan hasil FAHP tersimpan untuk sesi ini dan menjadi
               vektor bobot yang dibaca VIKOR.
             </p>
 
             {validationError ? (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 Perbaiki hierarki di atas sebelum menghitung: {validationError}
               </p>
             ) : !allConsistent ? (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 Setidaknya satu tingkat melebihi CR 0.1. Perbaiki tingkat yang berwarna merah
                 di atas; server akan menolak pengiriman ini.
@@ -1253,7 +1253,7 @@ function FahpWorkspace({
                     : 'Hitung bobot FAHP'}
               </button>
               <button
-                className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center rounded-md border border-input bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
                 disabled={busy}
                 onClick={resetDefaults}
                 type="button"
@@ -1261,7 +1261,7 @@ function FahpWorkspace({
                 Atur ulang hierarki ke proposal
               </button>
               <button
-                className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center rounded-md border border-input bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
                 disabled={busy}
                 onClick={resetEqual}
                 type="button"
@@ -1274,14 +1274,14 @@ function FahpWorkspace({
           {result && (
             <div className="space-y-4" id="fahp-result">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">Bobot hasil perhitungan</h2>
-                <p className="mt-1 text-sm text-slate-500">
+                <h2 className="text-base font-semibold text-foreground">Bobot hasil perhitungan</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
                   {resultSource === 'cached'
                     ? 'Dimuat dari hasil tersimpan untuk sesi ini. Hitung ulang untuk menggantinya.'
                     : 'Dihitung dari perbandingan yang dikirim pada proses ini. Mengubah matriks di atas tidak mengubah angka ini sampai Anda menghitung ulang.'}
                 </p>
                 {resultSource === 'cached' && (
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Formulir di atas adalah hierarki proposal. Jika bobot tersimpan berasal dari
                     penilaian yang diubah atau hierarki kustom, input persisnya tidak disimpan,
                     sehingga pohon tidak akan mereproduksinya sampai Anda memasukkan ulang dan
@@ -1291,7 +1291,7 @@ function FahpWorkspace({
               </div>
 
               <Panel title="Prioritas bobot kriteria global">
-                <p className="mb-3 text-sm text-slate-600">
+                <p className="mb-3 text-sm text-muted-foreground">
                   Urutan bobot akhir seluruh sub-kriteria yang akan digunakan secara otomatis
                   pada tahap pemeringkatan VIKOR.
                 </p>
@@ -1307,17 +1307,17 @@ function FahpWorkspace({
                       {format(entry.weight)}
                     </span>,
                     <div className="flex items-center gap-2" key={`bar-${entry.label}`}>
-                      <span className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">
+                      <span className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
                         <span
                           className="block h-full rounded-full bg-blue-600"
                           style={{ width: `${maxWeight > 0 ? (entry.weight / maxWeight) * 100 : 0}%` }}
                         />
                       </span>
-                      <span className="text-xs text-slate-500">{format(entry.weight * 100, 2)}%</span>
+                      <span className="text-xs text-muted-foreground">{format(entry.weight * 100, 2)}%</span>
                     </div>,
                   ])}
                 />
-                <p className="mt-3 text-sm leading-6 text-slate-600">
+                <p className="mt-3 text-sm leading-6 text-muted-foreground">
                   Tabel ini diurutkan dari bobot terbesar. Untuk hierarki default, aplikasi
                   menyusun urutan bobot yang dikirim ke VIKOR secara otomatis, jadi Anda tidak
                   perlu mencocokkan nomor kolom. Bar menunjukkan proporsi terhadap bobot
@@ -1330,7 +1330,7 @@ function FahpWorkspace({
                 title="Detail kalkulasi FAHP & uji konsistensi (Lambda maks, CI, CR)"
               >
                 <section>
-                  <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                  <h3 className="mb-2 text-sm font-semibold text-foreground">
                     Konsistensi per tingkat
                   </h3>
                   <DataTable
@@ -1339,7 +1339,7 @@ function FahpWorkspace({
                       levelTitle(level),
                       log.n,
                       <span
-                        className={log.CR <= CR_THRESHOLD ? 'font-mono text-emerald-700' : 'font-mono text-red-700'}
+                        className={log.CR <= CR_THRESHOLD ? 'font-mono text-emerald-700 dark:text-emerald-300' : 'font-mono text-red-700 dark:text-red-300'}
                         key={`cr-${level}`}
                       >
                         {format(log.CR)}
@@ -1352,10 +1352,10 @@ function FahpWorkspace({
                 </section>
 
                 <section>
-                  <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                  <h3 className="mb-2 text-sm font-semibold text-foreground">
                     Detail kalkulasi vektor bobot
                   </h3>
-                  <p className="mb-2 text-sm leading-6 text-slate-600">
+                  <p className="mb-2 text-sm leading-6 text-muted-foreground">
                     VIKOR membaca bobot dalam urutan berikut. Posisi 1 adalah kolom pertama
                     matriks keputusan. Untuk hierarki default, urutan ini sudah cocok dengan
                     delapan kolom VIKOR; hierarki kustom harus diselaraskan sendiri.
@@ -1370,16 +1370,16 @@ function FahpWorkspace({
                 </section>
 
                 <section>
-                  <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                  <h3 className="mb-2 text-sm font-semibold text-foreground">
                     Bobot lokal per tingkat
                   </h3>
-                  <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-700">
+                  <div className="rounded-md border border-border bg-muted px-4 py-3 text-sm leading-6 text-foreground">
                   <p>
                     Setiap baris adalah satu kriteria pada tingkat ini. <strong>wL</strong>,{' '}
                     <strong>wM</strong>, dan <strong>wU</strong> adalah batas bawah, tengah, dan
                     atas bobot fuzzy segitiga yang dihasilkan fuzzy LLSM termodifikasi.{' '}
                     <strong>CoA</strong> adalah defuzzifikasi pusat area dari segitiga tersebut:
-                    <code className="mx-1 rounded bg-white px-1 py-0.5 text-xs">
+                    <code className="mx-1 rounded bg-card px-1 py-0.5 text-xs">
                       (wL + wM + wU) / 3
                     </code>
                     . <strong>Ternormalisasi</strong> membagi setiap CoA dengan jumlah CoA pada
@@ -1398,7 +1398,7 @@ function FahpWorkspace({
                   <div className="mt-4 space-y-5">
                     {Object.entries(consistencyLog).map(([level, log]) => (
                       <div key={level}>
-                        <h4 className="mb-2 text-sm font-semibold text-slate-900">
+                        <h4 className="mb-2 text-sm font-semibold text-foreground">
                           {levelTitle(level)}
                         </h4>
                         <DataTable
@@ -1421,14 +1421,14 @@ function FahpWorkspace({
               </CollapsiblePanel>
 
               <Panel title="Langkah berikutnya">
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-muted-foreground">
                   Vektor bobot disimpan untuk sesi ini. VIKOR juga memerlukan hasil clustering
                   untuk dataset yang sama; jika Anda belum menjalankan clustering, lakukan itu
                   sebelum memeringkatkan strategi.
                 </p>
 
                 {!resultMatchesVikor && (
-                  <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
                     <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                     Hasil ini memakai label daun kustom ({result.criteria_labels.join(', ')}).
                     Matriks keputusan default VIKOR memiliki delapan kolom tetap, sehingga halaman
@@ -1448,13 +1448,13 @@ function FahpWorkspace({
                   ) : (
                     <span
                       aria-disabled="true"
-                      className="inline-flex cursor-not-allowed rounded-md bg-slate-200 px-4 py-2 text-sm font-medium text-slate-500"
+                      className="inline-flex cursor-not-allowed rounded-md bg-muted px-4 py-2 text-sm font-medium text-muted-foreground"
                     >
                       Lanjut ke VIKOR
                     </span>
                   )}
                   <Link
-                    className="inline-flex rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    className="inline-flex rounded-md border border-input bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
                     to="/clustering"
                   >
                     Kembali ke clustering
@@ -1510,7 +1510,7 @@ export default function FahpPage() {
         />
       ) : expired ? (
         <Panel title="Sesi berakhir">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Server tidak lagi memiliki sesi analisis ini. Sesi disimpan di memori dan berakhir
             setelah periode tidak aktif atau backend dimulai ulang, sehingga data harus diunggah
             lagi. ID sesi yang sudah kedaluwarsa telah dihapus.
@@ -1524,7 +1524,7 @@ export default function FahpPage() {
         </Panel>
       ) : (
         <Panel title="Tidak ada sesi aktif">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Bobot FAHP terikat pada sesi analisis. Unggah file transaksi terlebih dahulu; sesi
             menyimpan data mentah dan semua hasil turunannya.
           </p>

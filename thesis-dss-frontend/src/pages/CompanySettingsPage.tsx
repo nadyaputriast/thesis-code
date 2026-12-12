@@ -36,16 +36,16 @@ export default function CompanySettingsPage() {
       {company && (
         <div className="space-y-5">
           <Panel title="Profil perusahaan">
-            <p className="text-lg font-semibold text-slate-900">{company.company_name}</p>
-            <p className="mt-1 text-xs text-slate-500">ID Perusahaan <span className="font-mono">{company.company_id}</span></p>
+            <p className="text-lg font-semibold text-card-foreground">{company.company_name}</p>
+            <p className="mt-1 text-xs text-muted-foreground">ID Perusahaan <span className="font-mono">{company.company_id}</span></p>
             {company.join_code && (
-              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted p-3">
                 <div>
-                  <p className="text-xs text-slate-500">Kode bergabung tim</p>
-                  <p className="font-mono text-xl tracking-widest text-slate-900">{company.join_code}</p>
+                  <p className="text-xs text-muted-foreground">Kode bergabung tim</p>
+                  <p className="font-mono text-xl tracking-widest text-foreground">{company.join_code}</p>
                 </div>
-                <button className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50" onClick={copyJoinCode} type="button">
-                  {copied ? <Check className="size-4 text-green-700" /> : <Copy className="size-4" />}
+                <button className="inline-flex items-center gap-1 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground hover:bg-muted" onClick={copyJoinCode} type="button">
+                  {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
                   {copied ? 'Tersalin' : 'Salin kode'}
                 </button>
               </div>
@@ -56,12 +56,12 @@ export default function CompanySettingsPage() {
               headers={['Anggota', 'Email', 'Bergabung', '']}
               rows={company.members.map((member) => [
                 <span className="inline-flex items-center gap-2" key="member">
-                  <Users aria-hidden="true" className="size-4 text-slate-400" />
+                  <Users aria-hidden="true" className="size-4 text-muted-foreground" />
                   {member.display_name || 'Anggota'}
                 </span>,
                 member.email,
                 new Date(member.created_at).toLocaleDateString(),
-                member.is_you ? <span className="text-xs text-blue-700" key="you">Anda</span> : '',
+                member.is_you ? <span className="text-xs text-primary" key="you">Anda</span> : '',
               ])}
             />
           </Panel>

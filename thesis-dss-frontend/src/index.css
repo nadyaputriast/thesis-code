@@ -25,6 +25,9 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-warning-foreground: var(--warning-foreground);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -64,6 +67,9 @@
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
+    --success: oklch(0.527 0.154 150.069);
+    --warning: oklch(0.769 0.188 70.08);
+    --warning-foreground: oklch(0.408 0.123 38.172);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
@@ -99,6 +105,9 @@
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
+    --success: oklch(0.696 0.17 162.48);
+    --warning: oklch(0.828 0.189 84.429);
+    --warning-foreground: oklch(0.879 0.169 91.605);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);
@@ -127,4 +136,58 @@
   html {
     @apply font-sans;
     }
+}
+
+/* Recharts dark mode support */
+.dark .recharts-cartesian-grid-horizontal line,
+.dark .recharts-cartesian-grid-vertical line {
+  stroke: var(--border);
+}
+
+.dark .recharts-xaxis-line,
+.dark .recharts-yaxis-line {
+  stroke: var(--border);
+}
+
+.dark .recharts-text {
+  fill: var(--foreground);
+}
+
+.dark .recharts-tooltip-wrapper {
+  background-color: var(--popover) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
+}
+
+.dark .recharts-tooltip-label {
+  color: var(--foreground) !important;
+  border-bottom-color: var(--border) !important;
+}
+
+.dark .recharts-tooltip-item {
+  color: var(--foreground) !important;
+}
+
+.dark .recharts-legend-wrapper {
+  color: var(--foreground) !important;
+}
+
+/* Smooth sidebar transition */
+aside {
+  transition: width 300ms ease-in-out, transform 300ms ease-in-out;
+}
+
+/* Ensure tooltip content is visible in dark mode */
+.dark [data-slot="tooltip-content"] {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+}
+
+/* Ensure dropdown menu is styled correctly in dark mode */
+.dark [data-slot="dropdown-menu-content"] {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border-color: var(--border);
 }

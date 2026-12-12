@@ -60,12 +60,12 @@ export default function ExportPage() {
       {error && <ErrorNotice message={error} />}
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title="Unduh hasil">
-          <p className="mb-4 text-sm text-slate-600">Laporan Excel mencakup ringkasan segmen nasabah, prioritas bobot kriteria, peringkat strategi VIKOR per klaster, serta hasil uji stabilitas. Format JSON disediakan untuk kebutuhan integrasi teknis.</p>
+          <p className="mb-4 text-sm text-muted-foreground">Laporan Excel mencakup ringkasan segmen nasabah, prioritas bobot kriteria, peringkat strategi VIKOR per klaster, serta hasil uji stabilitas. Format JSON disediakan untuk kebutuhan integrasi teknis.</p>
           <div className="flex flex-wrap gap-3">
             <button className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50" disabled={!sessionId || Boolean(busy)} onClick={() => download('excel')} type="button">
               {busy === 'excel' ? 'Menyiapkan Excel…' : 'Unduh Excel'}
             </button>
-            <button className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50" disabled={!sessionId || Boolean(busy)} onClick={() => download('json')} type="button">
+            <button className="rounded-md border border-input bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50" disabled={!sessionId || Boolean(busy)} onClick={() => download('json')} type="button">
               {busy === 'json' ? 'Menyiapkan JSON…' : 'Unduh JSON'}
             </button>
           </div>
@@ -77,7 +77,7 @@ export default function ExportPage() {
               {busy === 'save' ? 'Menyimpan…' : 'Simpan analisis'}
             </button>
           </form>
-          {saved && <p className="mt-3 rounded-md bg-green-50 p-3 text-sm text-green-800">{saved.message}</p>}
+          {saved && <p className="mt-3 rounded-md bg-green-50 dark:bg-green-950/40 p-3 text-sm text-green-800 dark:text-green-300">{saved.message}</p>}
         </Panel>
       </div>
     </>

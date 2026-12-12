@@ -43,7 +43,7 @@ const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <section className="w-full rounded-xl border border-slate-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.06)]">
+    <section className="w-full rounded-xl border border-border bg-card shadow-[0_12px_40px_rgba(15,23,42,0.06)]">
       {children}
     </section>
   )
@@ -52,14 +52,14 @@ function Card({ children }: { children: ReactNode }) {
 function Input({ className = '', ...props }: InputProps) {
   return (
     <input
-      className={`h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#1e40af] focus:ring-2 focus:ring-[#1e40af]/15 disabled:cursor-not-allowed disabled:bg-slate-50 ${className}`}
+      className={`h-11 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-[#1e40af] focus:ring-2 focus:ring-[#1e40af]/15 disabled:cursor-not-allowed disabled:bg-muted ${className}`}
       {...props}
     />
   )
 }
 
 function Label({ className = '', ...props }: LabelProps) {
-  return <label className={`text-sm font-medium text-slate-700 ${className}`} {...props} />
+  return <label className={`text-sm font-medium text-foreground ${className}`} {...props} />
 }
 
 function isAuthResponse(value: unknown): value is AuthResponse {
@@ -242,19 +242,19 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white px-4 py-10 text-slate-900">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
       <div className="w-full max-w-md">
         <header className="mb-7 text-center">
-          <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#1e40af]">
+          <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-border bg-muted text-[#1e40af]">
             <Landmark aria-hidden="true" className="size-5" strokeWidth={1.8} />
           </div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Sistem Pendukung Keputusan
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Bank DSS — Strategi Pemasaran
           </h1>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-muted-foreground">
             Akses aman untuk organisasi Anda
           </p>
         </header>
@@ -263,13 +263,13 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
           <div className="p-6 sm:p-8">
             <div
               aria-label="Opsi autentikasi"
-              className="mb-7 grid grid-cols-2 rounded-md bg-slate-100 p-1"
+              className="mb-7 grid grid-cols-2 rounded-md bg-muted p-1"
               role="tablist"
             >
               <button
                 aria-controls="signin-panel"
                 aria-selected={activeTab === 'signin'}
-                className={`h-9 rounded text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af] ${activeTab === 'signin' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                className={`h-9 rounded text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af] ${activeTab === 'signin' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                 id="signin-tab"
                 onClick={() => changeTab('signin')}
                 role="tab"
@@ -280,7 +280,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
               <button
                 aria-controls="register-panel"
                 aria-selected={activeTab === 'register'}
-                className={`h-9 rounded text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af] ${activeTab === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                className={`h-9 rounded text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af] ${activeTab === 'register' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                 id="register-tab"
                 onClick={() => changeTab('register')}
                 role="tab"
@@ -296,10 +296,10 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
               role="tabpanel"
             >
               <div className="mb-5">
-                <h2 className="text-lg font-semibold text-slate-900">
+                <h2 className="text-lg font-semibold text-foreground">
                   {activeTab === 'signin' ? 'Selamat datang kembali' : 'Buat akun Anda'}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-1 text-sm text-muted-foreground">
                   {activeTab === 'signin'
                     ? 'Masuk untuk melanjutkan ke ruang kerja Anda.'
                     : 'Siapkan akses untuk organisasi Anda.'}
@@ -309,10 +309,10 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
               <form className="space-y-4" onSubmit={handleSubmit}>
                 {activeTab === 'register' && !registrationSuccess && (
                   <fieldset className="space-y-2">
-                    <legend className="mb-2 text-sm font-medium text-slate-700">
+                    <legend className="mb-2 text-sm font-medium text-foreground">
                       Perusahaan
                     </legend>
-                    <label className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50">
+                    <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 text-sm text-foreground transition hover:bg-muted">
                       <input
                         checked={registerMode === 'create'}
                         className="size-4 accent-[#1e40af]"
@@ -322,7 +322,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                       />
                       Buat perusahaan baru
                     </label>
-                    <label className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50">
+                    <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 text-sm text-foreground transition hover:bg-muted">
                       <input
                         checked={registerMode === 'join'}
                         className="size-4 accent-[#1e40af]"
@@ -342,22 +342,22 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                         <CircleCheck aria-hidden="true" className="size-5" />
                         <h3 className="font-semibold">Perusahaan berhasil dibuat</h3>
                       </div>
-                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                         Selamat datang, {registrationSuccess.session.user.display_name}. Perusahaan
                         {' "'}{registrationSuccess.session.user.company_name}{'"'} Anda sudah siap.
                       </p>
                     </div>
 
                     <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
-                      <p className="text-sm font-medium text-slate-700">
+                      <p className="text-sm font-medium text-foreground">
                         Kode bergabung perusahaan Anda
                       </p>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                        <p className="break-all font-mono text-3xl tracking-widest text-slate-950">
+                        <p className="break-all font-mono text-3xl tracking-widest text-foreground">
                           {registrationSuccess.joinCode}
                         </p>
                         <Button
-                          className="rounded-md border-slate-300"
+                          className="rounded-md border-input"
                           onClick={copyJoinCode}
                           type="button"
                           variant="outline"
@@ -382,7 +382,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                       memerlukannya untuk bergabung ke perusahaan Anda.
                     </p>
 
-                    <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-700">
+                    <label className="flex cursor-pointer items-start gap-3 text-sm text-foreground">
                       <input
                         checked={hasSavedJoinCode}
                         className="mt-0.5 size-4 accent-[#1e40af]"
@@ -407,7 +407,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 <div className="space-y-1.5">
                   <Label htmlFor="email">Alamat email</Label>
                   <div className="relative">
-                    <Mail aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                    <Mail aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       autoComplete="email"
                       className="pl-9"
@@ -424,7 +424,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     <p className="text-sm text-red-700" role="alert">{fieldErrors.email}</p>
                   )}
                   {activeTab === 'register' && (
-                    <p className="text-xs leading-relaxed text-slate-500">
+                    <p className="text-xs leading-relaxed text-muted-foreground">
                       Gunakan email perusahaan. Email pribadi (gmail, yahoo, dll.) tidak
                       diterima untuk perusahaan baru.
                     </p>
@@ -434,7 +434,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 <div className="space-y-1.5">
                   <Label htmlFor="password">Kata sandi</Label>
                   <div className="relative">
-                    <LockKeyhole aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                    <LockKeyhole aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       autoComplete={activeTab === 'signin' ? 'current-password' : 'new-password'}
                       className="pl-9"
@@ -448,7 +448,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     />
                   </div>
                   {activeTab === 'register' && (
-                    <p className="text-xs text-slate-500">Gunakan minimal 8 karakter.</p>
+                    <p className="text-xs text-muted-foreground">Gunakan minimal 8 karakter.</p>
                   )}
                 </div>
 
@@ -458,7 +458,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     <div className="space-y-1.5">
                       <Label htmlFor="company-name">Nama perusahaan</Label>
                       <div className="relative">
-                        <Building2 aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                        <Building2 aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           autoComplete="organization"
                           className="pl-9"
@@ -478,7 +478,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                       <div className="space-y-1.5">
                         <Label htmlFor="join-code">Kode bergabung</Label>
                         <div className="relative">
-                          <KeyRound aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                          <KeyRound aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                           <Input
                             autoCapitalize="characters"
                             className="pl-9 font-mono tracking-wide uppercase"
@@ -492,7 +492,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                             aria-invalid={Boolean(fieldErrors.joinCode)}
                           />
                         </div>
-                        <p className="text-xs leading-relaxed text-slate-500">
+                        <p className="text-xs leading-relaxed text-muted-foreground">
                           Minta kode 10 karakter kepada admin Anda. Anda harus mendaftar dengan
                           alamat email dari domain perusahaan yang sama (mis. @bankabc.com).
                         </p>
@@ -505,7 +505,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     <div className="space-y-1.5">
                       <Label htmlFor="display-name">Nama tampilan</Label>
                       <div className="relative">
-                        <UserRound aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                        <UserRound aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           autoComplete="name"
                           className="pl-9"
@@ -554,7 +554,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
           </div>
         </Card>
 
-        <footer className="mt-5 flex items-center justify-between text-xs text-slate-400">
+        <footer className="mt-5 flex items-center justify-between text-xs text-muted-foreground">
           <span>Pendukung keputusan pemasaran</span>
           <span className="font-mono tracking-wide">DSS / 01</span>
         </footer>

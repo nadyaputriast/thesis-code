@@ -179,22 +179,22 @@ function isRetryableRequestError(error: UiError): boolean {
 
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-1 break-words text-lg font-semibold text-slate-900">{value}</p>
+    <div className="rounded-lg border border-border bg-card px-3 py-2.5">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1 break-words text-lg font-semibold text-foreground">{value}</p>
     </div>
   )
 }
 
 function SectionIntro({ children }: { children: React.ReactNode }) {
-  return <p className="mb-3 text-sm text-slate-500">{children}</p>
+  return <p className="mb-3 text-sm text-muted-foreground">{children}</p>
 }
 
 function Notice({ tone, children }: { tone: 'info' | 'warning'; children: React.ReactNode }) {
   const classes =
     tone === 'warning'
-      ? 'border-amber-200 bg-amber-50 text-amber-900'
-      : 'border-slate-200 bg-slate-50 text-slate-700'
+      ? 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+      : 'border-border bg-muted text-foreground'
   return <div className={`rounded-md border px-3 py-2 text-sm ${classes}`}>{children}</div>
 }
 
@@ -222,7 +222,7 @@ function ElbowChart({
   if (sortedPoints.length === 0) {
     return (
       <Panel title={title}>
-        <p className="text-sm text-slate-500">Kurva elbow tidak tersedia untuk proses ini.</p>
+        <p className="text-sm text-muted-foreground">Kurva elbow tidak tersedia untuk proses ini.</p>
       </Panel>
     )
   }
@@ -250,16 +250,16 @@ function ElbowChart({
 
   return (
     <Panel title={title}>
-      <p className="mb-3 text-sm text-slate-500">
+      <p className="mb-3 text-sm text-muted-foreground">
         Within-Cluster Sum of Squares untuk setiap k yang diuji. WCSS selalu turun seiring
         bertambahnya k, jadi ini hanya bukti pendukung untuk pemilihan silhouette — bukan
         kriteria pemilihan.
         {elbowPoint && (
           <>
             {' '}
-            Titik <span className="font-medium text-amber-700">elbow (k = {elbowPoint.k})</span>{' '}
+            Titik <span className="font-medium text-amber-700 dark:text-amber-300">elbow (k = {elbowPoint.k})</span>{' '}
             tetap ditandai untuk perbandingan, sedangkan{' '}
-            <span className="font-medium text-red-700">k = {optimalK}</span> adalah yang benar-benar
+            <span className="font-medium text-red-700 dark:text-red-300">k = {optimalK}</span> adalah yang benar-benar
             dipakai model.
           </>
         )}
@@ -279,7 +279,7 @@ function ElbowChart({
             return (
               <g key={index}>
                 <line
-                  stroke="#e2e8f0"
+                  stroke="var(--border)"
                   strokeDasharray="4 4"
                   x1={padding.left}
                   x2={width - padding.right}
@@ -287,7 +287,7 @@ function ElbowChart({
                   y2={position}
                 />
                 <text
-                  fill="#64748b"
+                  fill="var(--muted-foreground)"
                   fontSize="11"
                   textAnchor="end"
                   x={padding.left - 10}
@@ -300,14 +300,14 @@ function ElbowChart({
           })}
 
           <line
-            stroke="#94a3b8"
+            stroke="var(--muted-foreground)"
             x1={padding.left}
             x2={padding.left}
             y1={padding.top}
             y2={height - padding.bottom}
           />
           <line
-            stroke="#94a3b8"
+            stroke="var(--muted-foreground)"
             x1={padding.left}
             x2={width - padding.right}
             y1={height - padding.bottom}
@@ -317,14 +317,14 @@ function ElbowChart({
           {sortedPoints.map((point) => (
             <g key={point.k}>
               <line
-                stroke="#94a3b8"
+                stroke="var(--muted-foreground)"
                 x1={x(point.k)}
                 x2={x(point.k)}
                 y1={height - padding.bottom}
                 y2={height - padding.bottom + 5}
               />
               <text
-                fill="#64748b"
+                fill="var(--muted-foreground)"
                 fontSize="11"
                 textAnchor="middle"
                 x={x(point.k)}
@@ -355,7 +355,7 @@ function ElbowChart({
                   cy={y(point.wcss)}
                   fill={isSelected ? '#dc2626' : isElbow ? '#b45309' : '#2563eb'}
                   r={isSelected || isElbow ? 6 : 4}
-                  stroke="white"
+                  stroke="var(--card)"
                   strokeWidth="1.5"
                 >
                   <title>{`k=${point.k}, WCSS=${formatNumber(point.wcss, 4)}`}</title>
@@ -391,7 +391,7 @@ function ElbowChart({
           })}
 
           <text
-            fill="#475569"
+            fill="var(--foreground)"
             fontSize="12"
             textAnchor="middle"
             x={padding.left + plotWidth / 2}
@@ -400,7 +400,7 @@ function ElbowChart({
             Jumlah cluster (k)
           </text>
           <text
-            fill="#475569"
+            fill="var(--foreground)"
             fontSize="12"
             textAnchor="middle"
             transform={`translate(18 ${padding.top + plotHeight / 2}) rotate(-90)`}
@@ -411,9 +411,9 @@ function ElbowChart({
       </div>
 
       {selectedPoint && (
-        <p className="mt-3 text-sm text-slate-600">
+        <p className="mt-3 text-sm text-muted-foreground">
           WCSS pada k terpilih:{' '}
-          <span className="font-semibold text-slate-900">
+          <span className="font-semibold text-foreground">
             {formatNumber(selectedPoint.wcss, 4)}
           </span>
         </p>
@@ -460,12 +460,12 @@ function SkewnessChart({
   const scale = (barArea / 2) / maxAbs
 
   return (
-    <div className="rounded-md border border-slate-200 p-3">
+    <div className="rounded-md border border-border p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium text-slate-700">
+        <p className="text-sm font-medium text-foreground">
           Kemiringan sebelum dan sesudah transformasi
         </p>
-        <div className="flex items-center gap-4 text-xs text-slate-500">
+        <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <span className="inline-block size-2.5 rounded-sm bg-amber-500" /> Sebelum
           </span>
@@ -483,7 +483,7 @@ function SkewnessChart({
           viewBox={`0 0 ${width} ${height}`}
         >
           <line
-            stroke="#94a3b8"
+            stroke="var(--muted-foreground)"
             x1={zeroX}
             x2={zeroX}
             y1={top}
@@ -508,7 +508,7 @@ function SkewnessChart({
             return (
               <g key={feature.feature}>
                 <text
-                  fill="#334155"
+                  fill="var(--foreground)"
                   fontSize="10"
                   fontWeight="500"
                   textAnchor="end"
@@ -568,7 +568,7 @@ function SkewnessChart({
         </svg>
       </div>
 
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-muted-foreground">
         Batang di kiri nol menunjukkan kemiringan negatif. log1p hanya dijalankan jika ambang
         kemiringan terlampaui. Fitur yang dipakai kedua model muncul sekali karena transformasi
         diterapkan per fitur dan sama untuk RFM dan LRFM.
@@ -627,30 +627,30 @@ function DistributionChart({
   const points = normalPoints(histogram)
 
   if (points.length === 0) {
-    return <p className="text-xs text-slate-500">Tidak ada nilai berhingga untuk diplot.</p>
+    return <p className="text-xs text-muted-foreground">Tidak ada nilai berhingga untuk diplot.</p>
   }
 
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-xs font-medium text-slate-700">{title}</p>
-        <p className="text-[11px] text-slate-500">{subtitle}</p>
+        <p className="text-xs font-medium text-foreground">{title}</p>
+        <p className="text-[11px] text-muted-foreground">{subtitle}</p>
       </div>
       <div className="mt-1 h-40 w-full">
         <ResponsiveContainer height="100%" width="100%">
           <ComposedChart data={points} margin={{ top: 4, right: 4, bottom: 0, left: -22 }}>
-            <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
+            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
             <XAxis
-              axisLine={{ stroke: '#cbd5e1' }}
+              axisLine={{ stroke: 'var(--border)' }}
               dataKey="center"
-              tick={{ fontSize: 9, fill: '#64748b' }}
+              tick={{ fontSize: 9, fill: 'var(--muted-foreground)' }}
               tickFormatter={(value: number) => formatNumber(value, 1)}
               tickLine={false}
             />
             <YAxis
               allowDecimals={false}
               axisLine={false}
-              tick={{ fontSize: 9, fill: '#64748b' }}
+              tick={{ fontSize: 9, fill: 'var(--muted-foreground)' }}
               tickLine={false}
               width={34}
             />
@@ -692,9 +692,9 @@ function FeatureDistributionCard({
 
   if (!before) {
     return (
-      <div className="rounded-md border border-slate-200 p-3">
-        <h4 className="text-sm font-semibold text-slate-900">{feature.feature}</h4>
-        <p className="mt-1 text-xs text-slate-500">
+      <div className="rounded-md border border-border p-3">
+        <h4 className="text-sm font-semibold text-foreground">{feature.feature}</h4>
+        <p className="mt-1 text-xs text-muted-foreground">
           Hasil tersimpan ini tidak memiliki histogram. Jalankan ulang perbandingan clustering
           untuk memuatnya.
         </p>
@@ -703,15 +703,15 @@ function FeatureDistributionCard({
   }
 
   return (
-    <div className="rounded-md border border-slate-200 p-3">
+    <div className="rounded-md border border-border p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="text-sm font-semibold text-slate-900">
+        <h4 className="text-sm font-semibold text-foreground">
           {feature.feature}
-          <span className="ml-2 text-xs font-normal text-slate-400">
+          <span className="ml-2 text-xs font-normal text-muted-foreground">
             {models.join(' + ')}
           </span>
         </h4>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted-foreground">
           kemiringan {formatNumber(feature.skewness_before, 2)} → {formatNumber(feature.skewness_after, 2)}
           {feature.log1p_applied ? ' · log1p diterapkan' : ' · log1p tidak diperlukan'}
         </p>
@@ -723,13 +723,13 @@ function FeatureDistributionCard({
           after ? (
             <DistributionChart histogram={after} subtitle="nilai log1p" title="Sesudah" />
           ) : (
-            <div className="flex items-center rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
+            <div className="flex items-center rounded-md bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
               log1p diterapkan, tetapi hasil tersimpan ini tidak memiliki histogram setelah
               transformasi. Jalankan ulang perbandingan clustering untuk memuatnya.
             </div>
           )
         ) : (
-          <div className="flex items-center rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
+          <div className="flex items-center rounded-md bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
             log1p tidak diterapkan karena ambang kemiringan tidak terlampaui. Distribusi mentah
             di atas adalah input untuk winsorizing dan z-score.
           </div>
@@ -747,10 +747,10 @@ function FeatureDistributions({
   if (rows.length === 0) return null
 
   return (
-    <div className="rounded-md border border-slate-200 p-3">
+    <div className="rounded-md border border-border p-3">
       <div className="mb-3">
-        <p className="text-sm font-medium text-slate-700">Distribusi fitur</p>
-        <p className="mt-0.5 max-w-4xl text-xs leading-5 text-slate-500">
+        <p className="text-sm font-medium text-foreground">Distribusi fitur</p>
+        <p className="mt-0.5 max-w-4xl text-xs leading-5 text-muted-foreground">
           Batang adalah nilai yang diamati. Kurva merah putus-putus adalah distribusi normal
           dengan rata-rata dan simpangan baku yang sama; ini referensi visual, bukan uji
           normalitas. Jarak antara batang dan kurva adalah kemiringan yang menjadi alasan log1p.
@@ -796,7 +796,7 @@ function TransformationDetail({
 
   return (
     <div className="mt-5 space-y-4">
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-muted-foreground">
         Diterapkan per fitur, dalam urutan ini: log1p (hanya jika ambang kemiringan terlampaui),
         winsorizing IQR, lalu z-score. Kandidat k — {kRange}.
       </p>
@@ -814,7 +814,7 @@ function TransformationDetail({
 
       <div className="grid gap-4 xl:grid-cols-2">
         <div>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             1 · Distribusi dan penanganan outlier
           </h4>
           <DataTable
@@ -832,7 +832,7 @@ function TransformationDetail({
         </div>
 
         <div>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             2 · Skala sebelum z-score
           </h4>
           <DataTable
@@ -850,7 +850,7 @@ function TransformationDetail({
         </div>
       </div>
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-muted-foreground">
         z = (x − rata-rata) / simpangan baku. Nilai rata-rata dan simpangan baku ini yang dipakai
         untuk standardisasi; setelahnya, setiap fitur memiliki rata-rata 0 dan simpangan baku 1.
         Ini diperlukan karena Monetary ribuan kali lebih besar daripada Frequency, dan K-Means
@@ -865,11 +865,11 @@ function StageDetail({ stage, index }: { stage: StageReport; index: number }) {
   const removed = hasRows ? (stage.rows_before as number) - (stage.rows_after as number) : null
 
   return (
-    <div className="rounded-md border border-slate-200 bg-slate-50/60 p-4">
-      <h3 className="text-sm font-semibold text-slate-900">
+    <div className="rounded-md border border-border bg-muted/60 p-4">
+      <h3 className="text-sm font-semibold text-foreground">
         {index + 1} · {stage.title}
       </h3>
-      <p className="mt-1 text-sm text-slate-600">{stage.summary}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{stage.summary}</p>
 
       {!stage.applied && (
         <div className="mt-3">
@@ -880,16 +880,16 @@ function StageDetail({ stage, index }: { stage: StageReport; index: number }) {
       )}
 
       {hasRows && (
-        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-600">
+        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
           <span>
-            Baris sebelum: <span className="font-semibold text-slate-900">{formatInt(stage.rows_before)}</span>
+            Baris sebelum: <span className="font-semibold text-foreground">{formatInt(stage.rows_before)}</span>
           </span>
           <span>
-            Baris sesudah: <span className="font-semibold text-slate-900">{formatInt(stage.rows_after)}</span>
+            Baris sesudah: <span className="font-semibold text-foreground">{formatInt(stage.rows_after)}</span>
           </span>
           {removed != null && (
             <span>
-              Dihapus: <span className="font-semibold text-slate-900">{formatInt(removed)}</span>
+              Dihapus: <span className="font-semibold text-foreground">{formatInt(removed)}</span>
             </span>
           )}
         </div>
@@ -898,9 +898,9 @@ function StageDetail({ stage, index }: { stage: StageReport; index: number }) {
       {stage.metrics.length > 0 && (
         <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {stage.metrics.map((metric) => (
-            <div className="rounded-md border border-slate-200 px-3 py-2" key={metric.label}>
-              <dt className="text-xs text-slate-500">{metric.label}</dt>
-              <dd className="text-sm font-semibold text-slate-900">
+            <div className="rounded-md border border-border px-3 py-2" key={metric.label}>
+              <dt className="text-xs text-muted-foreground">{metric.label}</dt>
+              <dd className="text-sm font-semibold text-foreground">
                 {typeof metric.value === 'number'
                   ? formatNumber(metric.value, 2)
                   : typeof metric.value === 'boolean'
@@ -955,10 +955,10 @@ function PreprocessingSection({
         {stages.map((stage, index) => {
           const isActive = index === safeIndex
           const tone = isActive
-            ? 'border-blue-600 bg-blue-50'
+            ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40'
             : stage.applied
-              ? 'border-slate-200 bg-white hover:border-slate-300'
-              : 'border-dashed border-slate-300 bg-slate-50 hover:border-slate-400'
+              ? 'border-border bg-card hover:border-input'
+              : 'border-dashed border-input bg-muted hover:border-ring'
 
           return (
             <button
@@ -968,15 +968,15 @@ function PreprocessingSection({
               onClick={() => setActiveIndex(index)}
               type="button"
             >
-              <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">
+              <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Langkah {index + 1}
               </span>
               <span
-                className={`mt-1 block text-sm font-semibold ${isActive ? 'text-blue-900' : 'text-slate-900'}`}
+                className={`mt-1 block text-sm font-semibold ${isActive ? 'text-blue-900 dark:text-blue-200' : 'text-foreground'}`}
               >
                 {stage.title}
               </span>
-              <span className="mt-1 block text-xs text-slate-500">
+              <span className="mt-1 block text-xs text-muted-foreground">
                 {stage.applied
                   ? stage.rows_before != null && stage.rows_after != null
                     ? `${formatInt(stage.rows_before)} → ${formatInt(stage.rows_after)} baris`
@@ -988,7 +988,7 @@ function PreprocessingSection({
         })}
       </div>
 
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-muted-foreground">
         Pilih langkah untuk melihat buktinya. Langkah yang disorot adalah yang ditampilkan di
         bawah.
       </p>
@@ -1023,9 +1023,9 @@ function PreprocessingSection({
 
 function ProfileStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border-l-2 border-slate-200 pl-3">
-      <dt className="text-xs font-medium text-slate-500">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">{value}</dd>
+    <div className="border-l-2 border-border pl-3">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm font-semibold text-foreground">{value}</dd>
     </div>
   )
 }
@@ -1070,7 +1070,7 @@ function FeatureHistogram({ feature }: { feature: FeaturePreprocessingTrace }) {
 
   if (!histogram || bars.length === 0) {
     return (
-      <div className="flex h-24 items-center rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 text-xs leading-5 text-slate-500">
+      <div className="flex h-24 items-center rounded-md border border-dashed border-input bg-muted px-3 text-xs leading-5 text-muted-foreground">
         Histogram mentah tidak tersedia untuk hasil tersimpan ini. Jalankan ulang perbandingan
         clustering untuk memuatnya.
       </div>
@@ -1123,7 +1123,7 @@ function FeatureHistogram({ feature }: { feature: FeaturePreprocessingTrace }) {
       })}
 
       <line
-        stroke="#cbd5e1"
+        stroke="var(--border)"
         x1={padding.left}
         x2={width - padding.right}
         y1={padding.top + plotHeight}
@@ -1153,11 +1153,11 @@ function FeatureHistogram({ feature }: { feature: FeaturePreprocessingTrace }) {
         </>
       )}
 
-      <text fill="#64748b" fontSize="9" x={padding.left} y={height - 5}>
+      <text fill="var(--muted-foreground)" fontSize="9" x={padding.left} y={height - 5}>
         {formatNumber(minEdge, 1)}
       </text>
       <text
-        fill="#64748b"
+        fill="var(--muted-foreground)"
         fontSize="9"
         textAnchor="end"
         x={width - padding.right}
@@ -1173,24 +1173,24 @@ function EdaFeatureCard({ feature, models }: EdaFeatureRow) {
   const meta = featureMetaFor(feature.feature)
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4">
+    <div className="rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h4 className="text-sm font-semibold text-slate-900">{feature.feature}</h4>
-          <p className="text-xs text-slate-500">
+          <h4 className="text-sm font-semibold text-foreground">{feature.feature}</h4>
+          <p className="text-xs text-muted-foreground">
             {meta?.unit ?? 'nilai mentah'} · {models.join(' + ')}
             {feature.histogram_before ? ` · n = ${formatInt(feature.histogram_before.n)}` : ''}
           </p>
         </div>
         <div className="flex flex-wrap gap-1">
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
             kemiringan {formatNumber(feature.skewness_before, 2)}
           </span>
           <span
             className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
               feature.log1p_applied
-                ? 'bg-blue-50 text-blue-700'
-                : 'bg-slate-100 text-slate-600'
+                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                : 'bg-muted text-muted-foreground'
             }`}
           >
             {feature.log1p_applied ? 'log1p diterapkan' : 'log1p tidak diperlukan'}
@@ -1204,20 +1204,20 @@ function EdaFeatureCard({ feature, models }: EdaFeatureRow) {
 
       <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
         <div>
-          <dt className="text-slate-500">Min</dt>
-          <dd className="font-mono font-medium text-slate-900">
+          <dt className="text-muted-foreground">Min</dt>
+          <dd className="font-mono font-medium text-foreground">
             {formatNumber(feature.raw_min, 2)}
           </dd>
         </div>
         <div>
-          <dt className="text-slate-500">Rata-rata</dt>
-          <dd className="font-mono font-medium text-slate-900">
+          <dt className="text-muted-foreground">Rata-rata</dt>
+          <dd className="font-mono font-medium text-foreground">
             {formatNumber(feature.raw_mean, 2)}
           </dd>
         </div>
         <div>
-          <dt className="text-slate-500">Maks</dt>
-          <dd className="font-mono font-medium text-slate-900">
+          <dt className="text-muted-foreground">Maks</dt>
+          <dd className="font-mono font-medium text-foreground">
             {formatNumber(feature.raw_max, 2)}
           </dd>
         </div>
@@ -1228,12 +1228,12 @@ function EdaFeatureCard({ feature, models }: EdaFeatureRow) {
 
 function correlationColor(value: number | null): { backgroundColor: string; color: string } {
   if (value == null || !Number.isFinite(value)) {
-    return { backgroundColor: '#f8fafc', color: '#94a3b8' }
+    return { backgroundColor: 'var(--muted)', color: 'var(--muted-foreground)' }
   }
 
   const magnitude = Math.min(1, Math.abs(value))
   if (magnitude < 0.02) {
-    return { backgroundColor: '#f1f5f9', color: '#475569' }
+    return { backgroundColor: 'var(--muted)', color: 'var(--foreground)' }
   }
 
   if (value > 0) {
@@ -1265,7 +1265,7 @@ function CorrelationHeatmap({
 
   if (!valid) {
     return (
-      <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-sm text-slate-500">
+      <div className="rounded-md border border-dashed border-input bg-muted px-3 py-4 text-sm text-muted-foreground">
         Korelasi {model} tidak tersedia untuk hasil ini. Jalankan ulang perbandingan untuk
         menghitungnya.
       </div>
@@ -1275,8 +1275,8 @@ function CorrelationHeatmap({
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <h4 className="text-sm font-semibold text-slate-900">Korelasi {model}</h4>
-        <span className="text-xs text-slate-500">Pearson r · nilai mentah</span>
+        <h4 className="text-sm font-semibold text-foreground">Korelasi {model}</h4>
+        <span className="text-xs text-muted-foreground">Pearson r · nilai mentah</span>
       </div>
 
       <div className="mt-2 overflow-x-auto">
@@ -1286,7 +1286,7 @@ function CorrelationHeatmap({
               <th className="px-1" />
               {features.map((feature) => (
                 <th
-                  className="px-1 text-center text-xs font-medium text-slate-500"
+                  className="px-1 text-center text-xs font-medium text-muted-foreground"
                   key={feature}
                   scope="col"
                 >
@@ -1299,7 +1299,7 @@ function CorrelationHeatmap({
             {features.map((rowFeature, rowIndex) => (
               <tr key={rowFeature}>
                 <th
-                  className="sticky left-0 z-10 bg-white px-2 text-left text-xs font-medium text-slate-600"
+                  className="sticky left-0 z-10 bg-card px-2 text-left text-xs font-medium text-muted-foreground"
                   scope="row"
                 >
                   {rowFeature}
@@ -1330,8 +1330,8 @@ function CorrelationHeatmap({
         </table>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        <span className="font-medium text-slate-700">r</span>
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className="font-medium text-foreground">r</span>
         <span>−1</span>
         <span
           className="h-2.5 w-32 rounded-full"
@@ -1421,14 +1421,14 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
       </dl>
 
       <div>
-        <div className="flex items-center justify-between text-xs text-slate-500">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>Baris yang dipertahankan setelah pembersihan</span>
           <span>
             {formatInt(cleaning.kept_rows)} / {formatInt(cleaning.total_rows)} ·{' '}
             {formatPercent(keptPercent)}
           </span>
         </div>
-        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+        <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
           <div
             className="h-full rounded-full bg-blue-600"
             style={{
@@ -1441,10 +1441,10 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {removed.length > 0 ? (
           <>
-            <span className="font-medium text-slate-600">Dihapus sebelum reduksi:</span>
+            <span className="font-medium text-muted-foreground">Dihapus sebelum reduksi:</span>
             {removed.map((item) => (
               <span
-                className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800"
+                className="rounded-full bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 font-medium text-amber-800 dark:text-amber-200"
                 key={item}
               >
                 {item}
@@ -1452,12 +1452,12 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
             ))}
           </>
         ) : (
-          <span className="text-slate-500">Tidak ada baris yang dihapus sebelum reduksi.</span>
+          <span className="text-muted-foreground">Tidak ada baris yang dihapus sebelum reduksi.</span>
         )}
       </div>
 
       {missingProfileFields && (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p className="rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
           Hasil tersimpan ini dibuat sebelum kolom EDA ditambahkan. Jalankan ulang perbandingan
           clustering untuk mengisi rentang tanggal dan korelasi.
         </p>
@@ -1465,10 +1465,10 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
 
       <div>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900">Distribusi fitur mentah</h3>
-          <span className="text-xs text-slate-500">sebelum log1p / IQR / z-score</span>
+          <h3 className="text-sm font-semibold text-foreground">Distribusi fitur mentah</h3>
+          <span className="text-xs text-muted-foreground">sebelum log1p / IQR / z-score</span>
         </div>
-        <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-600">
+        <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">
           Batang adalah nilai pelanggan yang diamati; garis merah putus-putus adalah rata-rata.
           Kemiringan ditampilkan di setiap kartu karena itulah alasan log1p mungkin diterapkan
           nanti. Ini adalah nilai mentah yang masuk ke tahap transformasi, bukan nilai terskala
@@ -1483,8 +1483,8 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
       </div>
 
       <div>
-        <h3 className="text-sm font-semibold text-slate-900">Heatmap korelasi</h3>
-        <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-600">
+        <h3 className="text-sm font-semibold text-foreground">Heatmap korelasi</h3>
+        <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">
           Pearson r pada nilai fitur mentah yang sama. Positif berarti kedua fitur bergerak
           searah; negatif berarti berlawanan arah. Fitur konstan membuat korelasinya tidak
           terdefinisi dan sel menampilkan “—”. Korelasi bersifat diagnostik: tidak menghapus fitur
@@ -1497,7 +1497,7 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
         </div>
       </div>
 
-      <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">
+      <div className="rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 px-4 py-3 text-sm leading-6 text-blue-900 dark:text-blue-200">
         <p className="font-semibold">Yang perlu diperhatikan</p>
         <p className="mt-1">
           Kemiringan yang kuat menjelaskan mengapa suatu fitur mungkin memerlukan log1p. Korelasi
@@ -1507,7 +1507,7 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
         </p>
       </div>
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-muted-foreground">
         Angka-angka ini dihitung sekali di backend dari matriks <code>X_raw</code> yang sama yang
         dipakai tahap clustering. Panel ini hanya-baca; panel ini tidak membuat pipeline EDA kedua
         yang bisa menyimpang dari input clustering.
@@ -1559,7 +1559,7 @@ function EvaluationPanel({
           </Notice>
         </div>
       ) : (
-        <p className="mt-3 text-sm text-slate-500">
+        <p className="mt-3 text-sm text-muted-foreground">
           Pada skala −1 sampai 1, silhouette positif berarti pelanggan lebih dekat ke segmennya
           sendiri daripada ke segmen lain terdekat; nilai mendekati 1 menunjukkan segmen yang
           terpisah dengan baik.
@@ -1597,9 +1597,9 @@ function ModelSelectionPanel({ result }: { result: ClusteringResult }) {
 
   return (
     <Panel title="Langkah 2 · Perbandingan evaluasi jumlah klaster (k = 3–8)">
-      <div className="space-y-2 text-sm text-slate-600">
+      <div className="space-y-2 text-sm text-muted-foreground">
         <p>
-          <span className="font-semibold text-slate-900">Silhouette memilih keduanya.</span> Metrik
+          <span className="font-semibold text-foreground">Silhouette memilih keduanya.</span> Metrik
           ini membandingkan jarak setiap pelanggan ke cluster-nya sendiri dengan jarak ke cluster
           lain terdekat, pada skala −1 sampai 1, sehingga dapat dibandingkan antar-k dan antar-kedua
           set fitur. Setiap k dari {result.rfm_details.k_range.min} sampai{' '}
@@ -1607,7 +1607,7 @@ function ModelSelectionPanel({ result }: { result: ClusteringResult }) {
           tertinggi yang menang.
         </p>
         <p>
-          <span className="font-semibold text-slate-900">WCSS hanya bukti pendukung.</span> Nilainya
+          <span className="font-semibold text-foreground">WCSS hanya bukti pendukung.</span> Nilainya
           selalu turun seiring bertambahnya k, dan ia menjumlahkan jarak kuadrat di ruang fitur —
           LRFM memiliki empat dimensi sedangkan RFM tiga — sehingga WCSS tidak dapat memilih k dan
           kedua baris tidak sebanding. Kurva elbow ada di panel bukti tepat di bawah.
@@ -1628,8 +1628,8 @@ function ModelSelectionPanel({ result }: { result: ClusteringResult }) {
         />
       </div>
 
-      <p className="mt-3 text-xs text-slate-500">
-        Terpilih: <span className="font-semibold text-slate-700">{result.winning_model}</span>.
+      <p className="mt-3 text-xs text-muted-foreground">
+        Terpilih: <span className="font-semibold text-foreground">{result.winning_model}</span>.
         Jika seri persis, RFM yang dipilih karena dimensi Length tambahan tidak menambah pemisahan.
         Ringkasan hasil dan profil klaster hanya menjelaskan model ini.
       </p>
@@ -1656,7 +1656,7 @@ function ClusterProfiles({
   if (centroids.length === 0) {
     return (
       <Panel title={`Profil cluster ${model}`}>
-        <p className="text-sm text-slate-500">Data centroid tidak ada dalam respons ini.</p>
+        <p className="text-sm text-muted-foreground">Data centroid tidak ada dalam respons ini.</p>
       </Panel>
     )
   }
@@ -1732,7 +1732,7 @@ function FeatureDictionary({ referenceDate }: { referenceDate: string | null }) 
         ])}
       />
 
-      <p className="mt-3 text-xs text-slate-500">
+      <p className="mt-3 text-xs text-muted-foreground">
         Vektor hanyalah fitur-fitur ini dalam urutan tetap: RFM = [Recency, Frequency, Monetary],
         LRFM = [Length, Recency, Frequency, Monetary]. K-Means melihatnya hanya setelah tahap
         transformasi.
@@ -2265,7 +2265,7 @@ function SessionWorkspace({
   return (
     <>
       {status === 'checking' && (
-        <p className="flex items-center gap-2 text-sm text-slate-600">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
           Memvalidasi sesi dan memuat hasil tersimpan…
         </p>
@@ -2275,16 +2275,16 @@ function SessionWorkspace({
 
       {status === 'ready' && session && (
         <Panel title="Jalankan perbandingan">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Dataset:{' '}
-            <span className="font-medium text-slate-900">
+            <span className="font-medium text-foreground">
               {session.upload?.filename || 'file tanpa nama'}
             </span>
             {session.upload ? ` · ${formatInt(session.upload.n_rows)} baris` : ''} · sesi berlaku
             selama {Math.max(1, Math.round(session.expires_in_seconds / 60))} menit lagi tanpa
             aktivitas.
           </p>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-muted-foreground">
             Proses ini menjalankan pembersihan, reduksi, transformasi, dan pencarian
             elbow/silhouette untuk kedua set fitur. Clustering berjalan di latar belakang,
             jadi halaman ini tidak menunggu satu request panjang; progresnya dipantau otomatis
@@ -2295,15 +2295,15 @@ function SessionWorkspace({
           {job && (job.status === 'pending' || job.status === 'running') && (
             <div
               aria-live="polite"
-              className="mt-4 rounded-md border border-blue-200 bg-blue-50 p-4"
+              className="mt-4 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 p-4"
               role="status"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="flex items-center gap-2 text-sm font-medium text-blue-900">
+                <p className="flex items-center gap-2 text-sm font-medium text-blue-900 dark:text-blue-200">
                   <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
                   {job.message}
                 </p>
-                <span className="text-sm font-semibold tabular-nums text-blue-900">
+                <span className="text-sm font-semibold tabular-nums text-blue-900 dark:text-blue-200">
                   {Math.min(100, Math.max(0, job.progress_percent))}%
                 </span>
               </div>
@@ -2312,7 +2312,7 @@ function SessionWorkspace({
                 aria-valuemax={100}
                 aria-valuemin={0}
                 aria-valuenow={Math.min(100, Math.max(0, job.progress_percent))}
-                className="mt-2 h-2 overflow-hidden rounded-full bg-blue-100"
+                className="mt-2 h-2 overflow-hidden rounded-full bg-blue-100 dark:bg-blue-900/50"
                 role="progressbar"
               >
                 <div
@@ -2322,11 +2322,11 @@ function SessionWorkspace({
                   }}
                 />
               </div>
-              <p className="mt-2 text-xs text-blue-800">
+              <p className="mt-2 text-xs text-blue-800 dark:text-blue-300">
                 Tahap: {JOB_STEP_LABELS[job.step] ?? job.step} · Status diperiksa otomatis.
               </p>
               {pollIssue && (
-                <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                <p className="mt-2 rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-200">
                   {pollIssue}
                 </p>
               )}
@@ -2336,7 +2336,7 @@ function SessionWorkspace({
           {!job && pollIssue && (
             <p
               aria-live="polite"
-              className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900"
+              className="mt-3 rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm font-medium text-amber-900 dark:text-amber-200"
               role="status"
             >
               {pollIssue}
@@ -2358,7 +2358,7 @@ function SessionWorkspace({
                   : 'Jalankan perbandingan clustering'}
             </button>
             {session.stages.clustering && !result && !busy && (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-muted-foreground">
                 Hasil tersimpan ada tetapi tidak dapat dimuat.
               </span>
             )}
@@ -2370,15 +2370,15 @@ function SessionWorkspace({
         <div className="mt-5 space-y-5">
           <section
             aria-labelledby="hasil-segmentasi-heading"
-            className="rounded-lg border border-slate-200 bg-white p-5"
+            className="rounded-lg border border-border bg-card p-5"
           >
             <h2
-              className="text-xl font-semibold tracking-tight text-slate-900"
+              className="text-xl font-semibold tracking-tight text-foreground"
               id="hasil-segmentasi-heading"
             >
               Hasil segmentasi nasabah
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-muted-foreground">
               Ringkasan pembagian segmen nasabah dan rata-rata perilaku transaksi pada
               masing-masing klaster.
             </p>
@@ -2495,7 +2495,7 @@ export default function ClusteringPage() {
         />
       ) : expired ? (
         <Panel title="Sesi berakhir">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Server tidak lagi memiliki sesi analisis ini. Sesi disimpan di memori dan berakhir
             setelah periode tidak aktif atau backend dimulai ulang, sehingga data harus diunggah
             lagi. ID sesi yang sudah kedaluwarsa telah dihapus.
@@ -2509,7 +2509,7 @@ export default function ClusteringPage() {
         </Panel>
       ) : (
         <Panel title="Tidak ada sesi aktif">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Tidak ada dataset di browser ini. Unggah file transaksi terlebih dahulu; clustering
             bekerja pada data mentah yang disimpan bersama sesi, bukan pada data yang ada di
             halaman.

@@ -2,24 +2,27 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import AppLayout from '@/components/layout/AppLayout'
+import { ThemeProvider } from '@/components/layout/ThemeProvider'
 import { beginTask, resetTasks } from '@/lib/busy'
 
 function renderLayout(initialPath = '/upload') {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
-      <Routes>
-        <Route
-          element={
-            <AppLayout
-              pipelineState={{ clustering: 'active', fahp: 'error', vikor: 'done' }}
-            />
-          }
-        >
-          <Route element={<p>child page</p>} path="/upload" />
-          <Route element={<p>settings page</p>} path="/settings" />
-        </Route>
-        <Route element={<p>login page</p>} path="/login" />
-      </Routes>
+      <ThemeProvider>
+        <Routes>
+          <Route
+            element={
+              <AppLayout
+                pipelineState={{ clustering: 'active', fahp: 'error', vikor: 'done' }}
+              />
+            }
+          >
+            <Route element={<p>child page</p>} path="/upload" />
+            <Route element={<p>settings page</p>} path="/settings" />
+          </Route>
+          <Route element={<p>login page</p>} path="/login" />
+        </Routes>
+      </ThemeProvider>
     </MemoryRouter>,
   )
 }
@@ -184,7 +187,7 @@ describe('AppLayout', () => {
   it('marks the active navigation entry', () => {
     renderLayout('/upload')
     const link = screen.getByRole('link', { name: 'Unggah' })
-    expect(link.className).toContain('border-blue-600')
+    expect(link).toHaveAttribute('aria-current', 'page')
   })
 
   it('shows the current user email in the menu', () => {

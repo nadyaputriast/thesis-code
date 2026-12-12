@@ -11,8 +11,8 @@ export function PageHeading({ title, description, children }: {
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
-        <p className="mt-1 text-sm text-slate-500">{description}</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
       {children}
     </header>
@@ -21,8 +21,8 @@ export function PageHeading({ title, description, children }: {
 
 export function Panel({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-5">
-      {title && <h2 className="mb-4 text-base font-semibold text-slate-900">{title}</h2>}
+    <section className="rounded-lg border border-border bg-card p-5">
+      {title && <h2 className="mb-4 text-base font-semibold text-card-foreground">{title}</h2>}
       {children}
     </section>
   )
@@ -50,7 +50,7 @@ export function CollapsiblePanel({
   const [open, setOpen] = useState(defaultOpen)
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
+    <section className="rounded-lg border border-border bg-card">
       <button
         aria-expanded={open}
         className="flex w-full items-start justify-between gap-4 px-5 py-4 text-left"
@@ -58,24 +58,24 @@ export function CollapsiblePanel({
         type="button"
       >
         <span>
-          <span className="block text-base font-semibold text-slate-900">{title}</span>
+          <span className="block text-base font-semibold text-card-foreground">{title}</span>
           {description && (
-            <span className="mt-0.5 block text-xs font-normal text-slate-500">{description}</span>
+            <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{description}</span>
           )}
         </span>
         <ChevronDown
           aria-hidden="true"
-          className={`mt-0.5 size-4 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
-      {open && <div className="space-y-4 border-t border-slate-100 px-5 py-4">{children}</div>}
+      {open && <div className="space-y-4 border-t border-border px-5 py-4">{children}</div>}
     </section>
   )
 }
 
 export function ErrorNotice({ message }: { message: string }) {
   return (
-    <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+    <p className="mb-4 rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
       {message}
     </p>
   )
@@ -83,28 +83,32 @@ export function ErrorNotice({ message }: { message: string }) {
 
 export function SubmitButton({ busy, children }: { busy: boolean; children: ReactNode }) {
   return (
-    <Button className="rounded-md bg-blue-700 text-white hover:bg-blue-800" disabled={busy} type="submit">
+    <Button className="rounded-md bg-primary text-primary-foreground hover:bg-primary/80" disabled={busy} type="submit">
       {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
       {children}
     </Button>
   )
 }
 
-export function DataTable({ headers, rows }: { headers: string[]; rows: ReactNode[][] }) {
+export function DataTable({ headers, rows, rowClassName }: {
+  headers: string[]
+  rows: ReactNode[][]
+  rowClassName?: (rowIndex: number) => string | undefined
+}) {
   return (
-    <div className="overflow-x-auto rounded-md border border-slate-200">
+    <div className="overflow-x-auto rounded-md border border-border">
       <table className="w-full border-collapse text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <thead className="bg-muted text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <tr>{headers.map((header) => <th className="px-3 py-2.5" key={header}>{header}</th>)}</tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className="divide-y divide-border">
           {rows.map((row, index) => (
-            <tr className="text-slate-700" key={index}>
+            <tr className={`text-foreground ${rowClassName?.(index) ?? ''}`} key={index}>
               {row.map((cell, cellIndex) => <td className="px-3 py-2.5" key={cellIndex}>{cell}</td>)}
             </tr>
           ))}
           {rows.length === 0 && (
-            <tr><td className="px-3 py-6 text-center text-slate-500" colSpan={headers.length}>Belum ada data.</td></tr>
+            <tr><td className="px-3 py-6 text-center text-muted-foreground" colSpan={headers.length}>Belum ada data.</td></tr>
           )}
         </tbody>
       </table>
@@ -114,10 +118,10 @@ export function DataTable({ headers, rows }: { headers: string[]; rows: ReactNod
 
 export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
   return (
-    <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+    <label className="block space-y-1.5 text-sm font-medium text-foreground">
       <span>{label}</span>
       <input
-        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
         {...props}
       />
     </label>

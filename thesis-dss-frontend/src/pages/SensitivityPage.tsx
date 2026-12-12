@@ -78,10 +78,10 @@ async function loadOptional<T>(url: string): Promise<T | null> {
 
 function Metric({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-1 text-lg font-semibold text-slate-900">{value}</p>
-      {hint && <p className="mt-1 text-xs leading-5 text-slate-500">{hint}</p>}
+    <div className="rounded-lg border border-border bg-card px-4 py-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 text-lg font-semibold text-foreground">{value}</p>
+      {hint && <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p>}
     </div>
   )
 }
@@ -239,7 +239,7 @@ function SensitivityWorkspace({
   return (
     <>
       {status === 'checking' && (
-        <p className="flex items-center gap-2 text-sm text-slate-600">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
           Memvalidasi sesi dan memuat hasil VIKOR…
         </p>
@@ -253,7 +253,7 @@ function SensitivityWorkspace({
 
       {status === 'ready' && session && !vikor && (
         <Panel title="Hasil VIKOR diperlukan">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Sapuan sensitivitas dihitung di dalam proses VIKOR dan disimpan per cluster.
             Belum ada hasil VIKOR untuk sesi ini, jadi belum ada yang dapat digambarkan.
           </p>
@@ -268,10 +268,10 @@ function SensitivityWorkspace({
 
       {status === 'ready' && session && vikor && (
         <div className="space-y-5">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             {session.upload?.filename ? (
               <>
-                Dataset: <span className="font-medium text-slate-900">{session.upload.filename}</span>
+                Dataset: <span className="font-medium text-foreground">{session.upload.filename}</span>
                 {' · '}
               </>
             ) : null}
@@ -289,8 +289,8 @@ function SensitivityWorkspace({
                     aria-pressed={selected}
                     className={`rounded-md border px-3 py-2 text-sm font-medium ${
                       selected
-                        ? 'border-blue-700 bg-blue-50 text-blue-900'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        ? 'border-blue-700 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
+                        : 'border-input bg-card text-foreground hover:bg-muted'
                     }`}
                     key={cluster.cluster_index}
                     onClick={() => setSelectedCluster(cluster.cluster_index)}
@@ -301,7 +301,7 @@ function SensitivityWorkspace({
                 )
               })}
             </div>
-            <p className="mt-3 text-xs leading-5 text-slate-500">
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">
               Sapuan ini memeringkatkan ulang keenam strategi untuk semua 11 × 11 kombinasi v
               (bobot mayoritas) dan β (bobot kedekatan cluster). Matriks keputusan, bobot FAHP,
               dan centroid cluster ini tetap.
@@ -309,7 +309,7 @@ function SensitivityWorkspace({
           </Panel>
 
           {reportStatus === 'loading' && (
-            <p className="flex items-center gap-2 text-sm text-slate-600">
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
               Memuat sapuan 121 skenario tersimpan…
             </p>
@@ -320,12 +320,12 @@ function SensitivityWorkspace({
           {report && reportStatus === 'ready' && (
             <>
               <Panel title="Apa arti persentase stabilitas?">
-                <p className="text-sm leading-6 text-slate-600">
+                <p className="text-sm leading-6 text-muted-foreground">
                   Sapuan ini menguji 121 kombinasi parameter (11 nilai v × 11 nilai β). Persentase
                   stabilitas adalah bagian skenario yang tetap memilih strategi yang sama di
-                  peringkat pertama: <strong className="text-slate-900">100%</strong> berarti
+                  peringkat pertama: <strong className="text-foreground">100%</strong> berarti
                   rekomendasi tidak berubah di semua skenario, sedangkan{' '}
-                  <strong className="text-slate-900">50%</strong> berarti rekomendasi berganti di
+                  <strong className="text-foreground">50%</strong> berarti rekomendasi berganti di
                   separuh skenario. Angka ini dihitung dari posisi #1, bukan dari rumus korelasi
                   peringkat, sehingga dapat dibaca langsung sebagai tingkat keyakinan rekomendasi.
                 </p>
@@ -350,26 +350,26 @@ function SensitivityWorkspace({
               </div>
 
               <Panel title={`Kapan #1 berubah? · cluster ${selectedCluster + 1}`}>
-                <p className="mb-4 text-sm leading-6 text-slate-600">
+                <p className="mb-4 text-sm leading-6 text-muted-foreground">
                   Persentase skenario yang mempertahankan strategi utama di peringkat pertama
                   dibanding strategi alternatif lainnya.
                 </p>
                 {baselineCell ? (
                   <>
-                    <p className="text-sm leading-6 text-slate-600">
+                    <p className="text-sm leading-6 text-muted-foreground">
                       Peringkat referensi pada v = {format(report.baseline_v, 1)}, β ={' '}
                       {format(report.baseline_beta, 1)} menempatkan{' '}
-                      <strong className="text-slate-900">
+                      <strong className="text-foreground">
                         {labelFor(baselineCell.top_rank_alternative)}
                       </strong>{' '}
                       di posisi pertama. Strategi ini tetap pertama pada{' '}
-                      <strong className="text-slate-900">{baselineTopCount}</strong> dari{' '}
+                      <strong className="text-foreground">{baselineTopCount}</strong> dari{' '}
                       {report.cells.length} skenario (
                       {formatPercent((baselineTopCount / report.cells.length) * 100)}); strategi
                       lain mengambil alih pada{' '}
-                      <strong className="text-slate-900">{topChangedCount}</strong> skenario.
+                      <strong className="text-foreground">{topChangedCount}</strong> skenario.
                     </p>
-                    <p className="mt-2 text-xs leading-5 text-slate-500">
+                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
                       Peringkat VIKOR utama memakai β pilihan pemodelan (bawaan 0,7).
                       Referensi ini sengaja memakai β = {format(report.baseline_beta, 1)}{' '}
                       agar metrik stabilitas mengukur
@@ -378,7 +378,7 @@ function SensitivityWorkspace({
                     </p>
                   </>
                 ) : (
-                  <p className="text-sm text-slate-600">
+                  <p className="text-sm text-muted-foreground">
                     Sel referensi tidak ada dalam sapuan ini. Distribusi di bawah tetap
                     menunjukkan strategi mana yang berada di peringkat pertama.
                   </p>
@@ -386,7 +386,7 @@ function SensitivityWorkspace({
 
                 <div className="mt-4 space-y-3">
                   {topStrategyCounts.length === 0 ? (
-                    <p className="text-sm text-slate-600">Tidak ada skenario yang dikembalikan.</p>
+                    <p className="text-sm text-muted-foreground">Tidak ada skenario yang dikembalikan.</p>
                   ) : (
                     topStrategyCounts.map(([index, count]) => {
                       const isReference = baselineCell?.top_rank_alternative === index
@@ -396,23 +396,23 @@ function SensitivityWorkspace({
                             <span
                               className={
                                 isReference
-                                  ? 'font-semibold text-slate-900'
-                                  : 'text-slate-700'
+                                  ? 'font-semibold text-foreground'
+                                  : 'text-foreground'
                               }
                             >
                               {labelFor(index)}
                               {isReference && (
-                                <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
+                                <span className="ml-2 rounded-full bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-300">
                                   referensi #1
                                 </span>
                               )}
                             </span>
-                            <span className="font-mono text-slate-600">
+                            <span className="font-mono text-muted-foreground">
                               {count} / {report.cells.length} ·{' '}
                               {formatPercent((count / report.cells.length) * 100)}
                             </span>
                           </div>
-                          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
                             <div
                               className={`h-full rounded-full ${
                                 isReference ? 'bg-emerald-500' : 'bg-blue-500'
@@ -426,21 +426,21 @@ function SensitivityWorkspace({
                   )}
                 </div>
 
-                <p className="mt-3 text-xs leading-5 text-slate-500">
+                <p className="mt-3 text-xs leading-5 text-muted-foreground">
                   Ini adalah distribusi mentah strategi peringkat pertama di seluruh sapuan.
                   Jika satu batang mendominasi, rekomendasi tahan terhadap perubahan v dan β.
                   Jika batang-batangnya terbagi, pilihan parameter mengubah rekomendasi.
                 </p>
               </Panel>
 
-              <details className="rounded-lg border border-slate-200 bg-white">
-                <summary className="cursor-pointer px-5 py-4 text-base font-semibold text-slate-900">
+              <details className="rounded-lg border border-border bg-card">
+                <summary className="cursor-pointer px-5 py-4 text-base font-semibold text-foreground">
                   Jelajahi sapuan lengkap 11×11
                 </summary>
-                <div className="border-t border-slate-100 p-5">
-                  <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3">
-                    <p className="text-sm font-semibold text-slate-900">Cara membaca heatmap</p>
-                    <ul className="mt-2 space-y-1.5 text-sm leading-6 text-slate-700">
+                <div className="border-t border-border p-5">
+                  <div className="mb-4 rounded-md border border-border bg-muted px-4 py-3">
+                    <p className="text-sm font-semibold text-foreground">Cara membaca heatmap</p>
+                    <ul className="mt-2 space-y-1.5 text-sm leading-6 text-foreground">
                       <li>
                         Untuk keputusan bisnis, perhatikan dua hal saja: warna sel menunjukkan
                         seberapa mirip urutan strategi dengan rekomendasi awal, dan tanda{' '}
@@ -477,12 +477,12 @@ function SensitivityWorkspace({
                     <table className="border-separate border-spacing-1">
                       <thead>
                         <tr>
-                          <th className="sticky left-0 z-10 bg-white px-2 text-left text-sm font-medium text-slate-500">
+                          <th className="sticky left-0 z-10 bg-card px-2 text-left text-sm font-medium text-muted-foreground">
                             β \ v
                           </th>
                           {report.v_values.map((v) => (
                             <th
-                              className="px-1 text-center text-sm font-medium text-slate-500"
+                              className="px-1 text-center text-sm font-medium text-muted-foreground"
                               key={v}
                             >
                               {format(v, 1)}
@@ -493,7 +493,7 @@ function SensitivityWorkspace({
                       <tbody>
                         {[...report.beta_values].reverse().map((beta) => (
                           <tr key={beta}>
-                            <th className="sticky left-0 z-10 bg-white px-2 text-right text-sm font-medium text-slate-500">
+                            <th className="sticky left-0 z-10 bg-card px-2 text-right text-sm font-medium text-muted-foreground">
                               {format(beta, 1)}
                             </th>
                             {report.v_values.map((v) => {
@@ -521,7 +521,7 @@ function SensitivityWorkspace({
                                     className={`relative size-9 rounded-sm border transition ${
                                       isSelected
                                         ? 'border-blue-700 ring-2 ring-blue-300'
-                                        : 'border-transparent hover:border-slate-400'
+                                        : 'border-transparent hover:border-ring'
                                     }`}
                                     onClick={() => setSelectedCellKey(key)}
                                     style={{ backgroundColor: rhoColor(cell.spearman_rho) }}
@@ -529,7 +529,7 @@ function SensitivityWorkspace({
                                     type="button"
                                   >
                                     {!cell.top_stable && (
-                                      <span className="absolute inset-0 flex items-center justify-center text-sm leading-none text-slate-700">
+                                      <span className="absolute inset-0 flex items-center justify-center text-sm leading-none text-foreground">
                                         ×
                                       </span>
                                     )}
@@ -546,9 +546,9 @@ function SensitivityWorkspace({
                     </table>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
+                  <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
                     <span className="flex items-center gap-2">
-                      <span className="text-xs font-medium text-slate-500">ρ</span>
+                      <span className="text-xs font-medium text-muted-foreground">ρ</span>
                       <span
                         className="h-3 w-32 rounded-full"
                         style={{
@@ -557,9 +557,9 @@ function SensitivityWorkspace({
                         }}
                       />
                       <span>−1 (terbalik)</span>
-                      <span className="text-slate-400">·</span>
+                      <span className="text-muted-foreground">·</span>
                       <span>0</span>
-                      <span className="text-slate-400">·</span>
+                      <span className="text-muted-foreground">·</span>
                       <span>+1 (identik)</span>
                     </span>
                     <span>× = peringkat #1 berubah</span>
@@ -569,26 +569,26 @@ function SensitivityWorkspace({
                   </div>
 
                   {selectedCell && (
-                    <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3">
-                      <p className="text-sm font-semibold text-slate-900">
+                    <div className="mt-4 rounded-md border border-border bg-muted px-4 py-3">
+                      <p className="text-sm font-semibold text-foreground">
                         v = {format(selectedCell.v, 1)} · β = {format(selectedCell.beta, 1)}
                       </p>
                       <dl className="mt-2 grid gap-3 text-sm sm:grid-cols-3">
                         <div>
-                          <dt className="text-sm text-slate-500">Strategi #1</dt>
-                          <dd className="mt-0.5 text-slate-900">
+                          <dt className="text-sm text-muted-foreground">Strategi #1</dt>
+                          <dd className="mt-0.5 text-foreground">
                             {labelFor(selectedCell.top_rank_alternative)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-sm text-slate-500">Spearman ρ</dt>
-                          <dd className="mt-0.5 font-mono text-slate-900">
+                          <dt className="text-sm text-muted-foreground">Spearman ρ</dt>
+                          <dd className="mt-0.5 font-mono text-foreground">
                             {format(selectedCell.spearman_rho, 4)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-sm text-slate-500">#1 vs referensi</dt>
-                          <dd className="mt-0.5 text-slate-900">
+                          <dt className="text-sm text-muted-foreground">#1 vs referensi</dt>
+                          <dd className="mt-0.5 text-foreground">
                             {selectedCell.top_stable ? 'Tetap' : 'Berubah'}
                           </dd>
                         </div>
@@ -600,13 +600,13 @@ function SensitivityWorkspace({
 
               <div className="flex flex-wrap gap-3">
                 <Link
-                  className="inline-flex rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex rounded-md border border-input bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
                   to="/vikor"
                 >
                   Kembali ke peringkat VIKOR
                 </Link>
                 <Link
-                  className="inline-flex rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex rounded-md border border-input bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
                   to="/export"
                 >
                   Ekspor laporan
@@ -616,7 +616,7 @@ function SensitivityWorkspace({
           )}
 
           {reportStatus === 'error' && reportError && (
-            <p className="flex items-start gap-2 text-xs text-slate-500">
+            <p className="flex items-start gap-2 text-xs text-muted-foreground">
               <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
               Sapuan tersimpan bersifat per cluster. Jika cluster ini belum memiliki cache,
               jalankan ulang VIKOR untuk sesi ini.
@@ -669,7 +669,7 @@ export default function SensitivityPage() {
         />
       ) : expired ? (
         <Panel title="Sesi berakhir">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Server tidak lagi memiliki sesi analisis ini. Sesi disimpan di memori dan berakhir
             setelah periode tidak aktif atau backend dimulai ulang, sehingga data harus diunggah
             lagi. ID sesi yang sudah kedaluwarsa telah dihapus.
@@ -683,7 +683,7 @@ export default function SensitivityPage() {
         </Panel>
       ) : (
         <Panel title="Tidak ada sesi aktif">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Analisis sensitivitas terikat pada sesi analisis. Unggah file transaksi terlebih
             dahulu, lalu jalankan clustering, FAHP, dan VIKOR untuk sesi tersebut.
           </p>

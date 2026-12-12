@@ -120,10 +120,10 @@ function ColumnSelect({
   const profile = profiles.find((item) => item.name === value)
 
   return (
-    <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+    <label className="block space-y-1.5 text-sm font-medium text-foreground">
       <span>{label}</span>
       <select
-        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >
@@ -132,7 +132,7 @@ function ColumnSelect({
           <option key={column} value={column}>{column}</option>
         ))}
       </select>
-      <span className="block text-xs font-normal leading-5 text-slate-500">
+      <span className="block text-xs font-normal leading-5 text-muted-foreground">
         {value && !profile ? 'Kolom ini tidak ada di file yang dibaca. Baca ulang file.' : hint}
         {profile && (
           <>
@@ -151,7 +151,7 @@ function Warnings({ items }: { items: string[] }) {
   if (items.length === 0) return null
 
   return (
-    <ul className="space-y-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+    <ul className="space-y-1 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
       {items.map((item) => (
         <li key={item}>{item}</li>
       ))}
@@ -445,11 +445,11 @@ export default function UploadPage() {
 
       <CollapsiblePanel defaultOpen title="Pilih file transaksi">
         <form className="space-y-4" onSubmit={submit}>
-          <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+          <label className="block space-y-1.5 text-sm font-medium text-foreground">
             <span>Ekspor CSV atau Excel (satu baris per transaksi)</span>
             <input
               accept=".csv,.xlsx,.xls"
-              className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-medium"
+              className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-sm file:font-medium"
               disabled={uploadBusy}
               onChange={handleFileChange}
               type="file"
@@ -457,15 +457,15 @@ export default function UploadPage() {
           </label>
 
           {file && (
-            <p className="text-xs text-slate-500">
-              Dipilih: <span className="font-medium text-slate-700">{file.name}</span>{' '}
+            <p className="text-xs text-muted-foreground">
+              Dipilih: <span className="font-medium text-foreground">{file.name}</span>{' '}
               ({(file.size / 1024).toFixed(0)} KB)
               {inspectBusy && ' · membaca…'}
             </p>
           )}
 
           {inspectBusy && (
-            <p className="flex items-center gap-2 text-sm text-slate-600">
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
               Membaca file, memprofilkan kolom, dan mendeteksi format tanggal…
             </p>
@@ -473,7 +473,7 @@ export default function UploadPage() {
 
           {inspect && (
             <>
-              <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              <div className="rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground">
                 <span className="font-medium">{inspect.filename}</span>: {formatInt(inspect.n_rows)} baris,{' '}
                 {formatInt(inspect.n_columns)} kolom. Kolom wajib sudah dipilih otomatis di bawah.
               </div>
@@ -522,13 +522,13 @@ export default function UploadPage() {
                 />
               </div>
 
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
-                <p className="mb-3 text-sm font-medium text-slate-700">Penyaringan tipe transaksi</p>
+              <div className="rounded-md border border-border bg-muted p-4">
+                <p className="mb-3 text-sm font-medium text-foreground">Penyaringan tipe transaksi</p>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                  <label className="block space-y-1.5 text-sm font-medium text-foreground">
                     <span>Kolom tipe transaksi (opsional)</span>
                     <select
-                      className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
                       onChange={(event) => {
                         const field = event.target.value
                         const options =
@@ -554,18 +554,18 @@ export default function UploadPage() {
                         <option key={column} value={column}>{column}</option>
                       ))}
                     </select>
-                    <span className="block text-xs font-normal leading-5 text-slate-500">
+                    <span className="block text-xs font-normal leading-5 text-muted-foreground">
                       Analisis thesis hanya memakai transaksi <code>Purchase</code>; baris Refund,
                       Withdrawal, dan lainnya dibuang sebelum deduplikasi dan validasi.
                     </span>
                   </label>
 
                   {transactionTypeField && (
-                    <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                    <label className="block space-y-1.5 text-sm font-medium text-foreground">
                       <span>Nilai yang dianalisis</span>
                       {typeValueOptions.length > 0 ? (
                         <select
-                          className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
                           onChange={(event) =>
                             setWorkflow((current) => ({
                               ...current,
@@ -580,7 +580,7 @@ export default function UploadPage() {
                         </select>
                       ) : (
                         <input
-                          className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
                           onChange={(event) =>
                             setWorkflow((current) => ({
                               ...current,
@@ -592,7 +592,7 @@ export default function UploadPage() {
                           value={transactionTypeValue}
                         />
                       )}
-                      <span className="block text-xs font-normal leading-5 text-slate-500">
+                      <span className="block text-xs font-normal leading-5 text-muted-foreground">
                         {typeValueOptions.length > 0
                           ? hasPurchaseValue
                             ? 'Hanya baris dengan nilai ini yang masuk ke deduplikasi, pembersihan, dan fitur RFM/LRFM.'
@@ -604,10 +604,10 @@ export default function UploadPage() {
                 </div>
               </div>
 
-              <label className="block max-w-md space-y-1.5 text-sm font-medium text-slate-700">
+              <label className="block max-w-md space-y-1.5 text-sm font-medium text-foreground">
                 <span>Format tanggal</span>
                 <select
-                  className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
                   onChange={(event) => setWorkflow((current) => ({ ...current, dateFormat: event.target.value }))}
                   value={dateFormat}
                 >
@@ -617,7 +617,7 @@ export default function UploadPage() {
                     </option>
                   ))}
                 </select>
-                <span className="block text-xs font-normal leading-5 text-slate-500">
+                <span className="block text-xs font-normal leading-5 text-muted-foreground">
                   {inspect.date_format_detected
                     ? `Terdeteksi dari file: ${inspect.date_format_detected}.`
                     : 'Tidak ada format yang dapat dideteksi dari sampel; deteksi otomatis tetap akan mencoba semua pola yang didukung.'}
@@ -625,7 +625,7 @@ export default function UploadPage() {
               </label>
 
               {inspect.date_format_ambiguous && (
-                <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <div className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
                   <p className="font-medium">Hari dan bulan tidak dapat dibedakan pada file ini.</p>
                   <p className="mt-1">
                     Setiap nilai sampel dapat diurai sebagai <code>DD/MM/YYYY</code> maupun{' '}
@@ -640,14 +640,14 @@ export default function UploadPage() {
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button
-                  className="bg-blue-700 text-white hover:bg-blue-800"
+                  className="bg-primary text-primary-foreground hover:bg-primary/80"
                   disabled={busy}
                   type="submit"
                 >
                   {uploadBusy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
                   {uploadBusy ? 'Membangun dataset analisis…' : 'Bangun dataset analisis'}
                 </Button>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-muted-foreground">
                   Minimal 10 pelanggan berbeda harus bertahan setelah pembersihan. Ukuran file dan
                   jumlah baris maksimum diberlakukan oleh server.
                 </span>
@@ -669,10 +669,10 @@ export default function UploadPage() {
               rows={profiles.map((profile) => [
                 profile.name,
                 <span className="flex flex-col leading-tight">
-                  <span className="font-medium text-slate-800">
+                  <span className="font-medium text-foreground">
                     {DATA_TYPE_LABELS[profile.looks_like]}
                   </span>
-                  <span className="text-xs text-slate-400" title={profile.dtype}>
+                  <span className="text-xs text-muted-foreground" title={profile.dtype}>
                     {profile.dtype}
                   </span>
                 </span>,
@@ -712,16 +712,16 @@ export default function UploadPage() {
                   value: formatRate(result.quality.amount_valid_rate),
                 },
               ].map((metric) => (
-                <div className="rounded-lg border border-slate-200 bg-white p-4" key={metric.label}>
-                  <p className="text-xs font-medium text-slate-500">{metric.label}</p>
-                  <p className="mt-2 text-xl font-semibold text-slate-900">{metric.value}</p>
+                <div className="rounded-lg border border-border bg-card p-4" key={metric.label}>
+                  <p className="text-xs font-medium text-muted-foreground">{metric.label}</p>
+                  <p className="mt-2 text-xl font-semibold text-card-foreground">{metric.value}</p>
                 </div>
               ))}
             </div>
 
-            <dl className="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
+            <dl className="mt-4 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
               <div>
-                <dt className="text-xs font-medium text-slate-500">Kolom yang dipetakan</dt>
+                <dt className="text-xs font-medium text-muted-foreground">Kolom yang dipetakan</dt>
                 <dd>
                   ID pelanggan <code>{String(result.field_mapping.customer_id_field ?? '—')}</code>, tanggal{' '}
                   <code>{String(result.field_mapping.date_field ?? '—')}</code>, jumlah{' '}
@@ -739,7 +739,7 @@ export default function UploadPage() {
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium text-slate-500">Format tanggal dan retensi</dt>
+                <dt className="text-xs font-medium text-muted-foreground">Format tanggal dan retensi</dt>
                 <dd>
                   <code>{String(result.field_mapping.date_format ?? 'auto')}</code> ·{' '}
                   {formatInt(result.quality.distinct_customers_in_sample)} pelanggan dalam sampel{' '}
@@ -754,7 +754,7 @@ export default function UploadPage() {
             </div>
 
             <button
-              className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+              className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/80"
               onClick={() => navigate('/clustering')}
               type="button"
             >
@@ -768,10 +768,10 @@ export default function UploadPage() {
             title="Pratinjau data siap analisis"
           >
             {hasRetainedTypeFilter && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 Sampel diambil dari 5 baris pertama file sebelum penyaringan; hanya baris dengan
                 tipe{' '}
-                <span className="font-medium text-slate-700">
+                <span className="font-medium text-foreground">
                   {retainedTypeValues.join(', ')}
                 </span>{' '}
                 yang ditampilkan.
@@ -784,7 +784,7 @@ export default function UploadPage() {
               )}
             />
             {hasRetainedTypeFilter && retainedPreviewRows.length === 0 && (
-              <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <p className="mt-3 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
                 Tidak ada baris bertipe {retainedTypeValues.join(', ')} pada 5 baris pertama file.
                 Dataset analisis tetap memproses seluruh baris yang cocok saat clustering
                 dijalankan.

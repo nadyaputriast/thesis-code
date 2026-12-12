@@ -147,9 +147,21 @@ describe('HistoryPage', () => {
 
     expect(await screen.findByText('Detail proses · run-1')).toBeInTheDocument()
     expect(screen.getByText('0.1235')).toBeInTheDocument()
-    expect(screen.getByText('Strategi A')).toBeInTheDocument()
+    expect(screen.getAllByText('Strategi A')[0]).toBeInTheDocument()
+    expect(screen.getByText('Rekomendasi #1')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sedang dilihat' })).toBeInTheDocument()
+
+    // Test cluster filtering tabs
+    await user.click(screen.getByRole('button', { name: 'Cluster 1' }))
+    expect(screen.getAllByText('Strategi A')[0]).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Cluster 2' }))
     const detailPanel = screen.getByRole('heading', { name: 'Peringkat strategi tersimpan' })
       .closest('section') as HTMLElement
+    expect(within(detailPanel).queryByText('Strategi A')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Semua Cluster' }))
+    expect(screen.getAllByText('Strategi A')[0]).toBeInTheDocument()
     expect(within(detailPanel).getAllByText('—').length).toBeGreaterThan(0)
   })
 
