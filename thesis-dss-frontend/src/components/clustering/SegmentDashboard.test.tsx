@@ -53,13 +53,15 @@ describe('SegmentDashboard', () => {
   it('renders headline metrics, reference date and segment sizes', () => {
     render(<SegmentDashboard details={makeDetails()} model="RFM" referenceDate="2024-12-31" />)
 
-    expect(screen.getByRole('heading', { name: /Interpretasi segmen · RFM/ })).toBeInTheDocument()
-    const totalMetric = screen.getByText('Pelanggan yang dikelompokkan').parentElement as HTMLElement
+    expect(screen.getByRole('heading', { name: 'Ringkasan hasil segmentasi' })).toBeInTheDocument()
+    const methodMetric = screen.getByText('Metode terpilih').parentElement as HTMLElement
+    expect(within(methodMetric).getByText('RFM')).toBeInTheDocument()
+    const totalMetric = screen.getByText('Total nasabah terklaster').parentElement as HTMLElement
     expect(within(totalMetric).getByText('8')).toBeInTheDocument()
-    const kMetric = screen.getByText('Segmen (k)').parentElement as HTMLElement
+    const kMetric = screen.getByText('Jumlah klaster terpilih').parentElement as HTMLElement
     expect(within(kMetric).getByText('3')).toBeInTheDocument()
     expect(screen.getByText(/Recency diukur dari 2024-12-31/)).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Ukuran segmen RFM' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Proporsi ukuran klaster' })).toBeInTheDocument()
     expect(screen.getAllByText('Cluster 1').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Cluster 3').length).toBeGreaterThan(0)
   })
@@ -83,7 +85,12 @@ describe('SegmentDashboard', () => {
   it('renders the heatmap with feature direction and formatted centroid values', () => {
     render(<SegmentDashboard details={makeDetails()} model="RFM" referenceDate={null} />)
 
-    expect(screen.getByRole('heading', { name: 'Heatmap segmen RFM' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', {
+        name: 'Profil karakteristik tiap klaster (Rata-rata RFM)',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Cluster 1:/)).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: /Recency/ })).toHaveTextContent(
       'semakin kecil semakin baik',
     )

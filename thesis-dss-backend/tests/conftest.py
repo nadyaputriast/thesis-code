@@ -22,6 +22,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 from app.db import analysis_db, user_db
+from app.db.clustering_job_store import clustering_job_store
 from app.db.session_store import session_store
 from app.db.staging_store import staging_store
 from app.dependencies.auth import get_current_user
@@ -40,12 +41,14 @@ def _clear_staging_store() -> None:
 
 @pytest.fixture(autouse=True)
 def _isolated_in_process_stores():
-    """No session/staging entry may leak across test boundaries."""
+    """No session/staging/job entry may leak across test boundaries."""
     _clear_session_store()
     _clear_staging_store()
+    clustering_job_store.clear()
     yield
     _clear_session_store()
     _clear_staging_store()
+    clustering_job_store.clear()
 
 
 @pytest.fixture()

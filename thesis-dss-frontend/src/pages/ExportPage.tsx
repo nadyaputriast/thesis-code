@@ -55,12 +55,12 @@ export default function ExportPage() {
 
   return (
     <>
-      <PageHeading title="Ekspor dan simpan" description="Unduh laporan atau simpan analisis yang sudah selesai ke riwayat perusahaan Anda." />
+      <PageHeading title="Ekspor & simpan hasil analisis" description="Unduh laporan lengkap rekomendasi strategi pemasaran atau simpan sesi ini ke riwayat perusahaan." />
       {!sessionId && <ErrorNotice message="Unggah data dan selesaikan pipeline sebelum mengekspor atau menyimpan." />}
       {error && <ErrorNotice message={error} />}
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title="Unduh hasil">
-          <p className="mb-4 text-sm text-slate-600">Ekspor berisi seluruh hasil pipeline untuk sesi ini. Selesaikan clustering, FAHP, dan VIKOR terlebih dahulu.</p>
+          <p className="mb-4 text-sm text-slate-600">Laporan Excel mencakup ringkasan segmen nasabah, prioritas bobot kriteria, peringkat strategi VIKOR per klaster, serta hasil uji stabilitas. Format JSON disediakan untuk kebutuhan integrasi teknis.</p>
           <div className="flex flex-wrap gap-3">
             <button className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50" disabled={!sessionId || Boolean(busy)} onClick={() => download('excel')} type="button">
               {busy === 'excel' ? 'Menyiapkan Excel…' : 'Unduh Excel'}

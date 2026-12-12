@@ -178,14 +178,33 @@ describe('UploadPage inspection', () => {
     expect(screen.getByRole('combobox', { name: /Kolom ID transaksi/ })).toHaveValue('txn_id')
     expect(screen.getByRole('combobox', { name: /Format tanggal/ })).toHaveValue('DD/MM/YYYY')
 
-    // Profiles: 98% parse rate, 2% null, 100 unique, role hints and sample values.
-    expect(screen.getByText(/tanggal \(object\)/)).toBeInTheDocument()
-    expect(screen.getByText('98.0%')).toBeInTheDocument()
-    expect(screen.getByText('2.0%')).toBeInTheDocument()
-    expect(screen.getByText('C1 · C2')).toBeInTheDocument()
+    // Profiles: business-friendly type label with the technical dtype as a subtitle.
+    const qualityPanel = screen
+      .getByRole('button', { name: /Ringkasan kualitas kolom/ })
+      .closest('section') as HTMLElement
+    expect(
+      within(qualityPanel).getByText(
+        'Pemeriksaan otomatis pada sampel awal data untuk memastikan kolom wajib terbaca dengan benar.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(qualityPanel).getByText('Tanggal')).toBeInTheDocument()
+    expect(within(qualityPanel).getByText('Angka')).toBeInTheDocument()
+    expect(within(qualityPanel).getAllByText('Teks').length).toBeGreaterThan(0)
+    expect(within(qualityPanel).getAllByTitle('object').length).toBeGreaterThan(0)
+    expect(within(qualityPanel).getByTitle('float64')).toBeInTheDocument()
+    expect(within(qualityPanel).getByText('98.0%')).toBeInTheDocument()
+    expect(within(qualityPanel).getByText('2.0%')).toBeInTheDocument()
+    expect(within(qualityPanel).getByText('C1 · C2')).toBeInTheDocument()
     expect(screen.getByText(/ID Pelanggan/)).toBeInTheDocument()
 
-    // Preview table renders the selected columns.
+    // The raw preview is collapsed by default but keeps its honest title.
+    const rawPreview = screen.getByRole('button', {
+      name: /Pratinjau data mentah \(5 baris pertama\)/,
+    })
+    expect(rawPreview).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(rawPreview)
+    expect(rawPreview).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('columnheader', { name: 'customer_id' })).toBeInTheDocument()
     expect(screen.getByText('2024-01-01')).toBeInTheDocument()
   })
@@ -577,6 +596,97 @@ describe('UploadPage transaction-type filter', () => {
       'Kolom tipe transaksi harus berbeda dari kolom pelanggan, tanggal, jumlah, dan ID transaksi.',
     )
   })
+
+  it('filters the analysis preview to the selected type and mapped columns', async () => {
+    const user = userEvent.setup()
+    const uploadedWithType: UploadResult = {
+      ...UPLOADED,
+      n_columns: 5,
+      columns: [...UPLOADED.columns, 'txn_type'],
+      preview: [
+        { customer_id: 'C1', txn_date: '2024-01-01', amount: 1000, txn_id: 'T1', txn_type: 'Refund' },
+        { customer_id: 'C2', txn_date: '2024-01-02', amount: 2000, txn_id: 'T2', txn_type: 'Purchase' },
+        { customer_id: 'C3', txn_date: '2024-01-03', amount: 3000, txn_id: 'T3', txn_type: 'Withdrawal' },
+      ],
+      field_mapping: {
+        ...UPLOADED.field_mapping,
+        transaction_type_field: 'txn_type',
+        transaction_type_values: ['Purchase'],
+      },
+    }
+    vi.stubGlobal(
+      'fetch',
+      makeFetch({
+        inspect: async () => json(INSPECT_WITH_TYPE),
+        upload: async () => json(uploadedWithType),
+      }),
+    )
+    renderPage()
+    await selectFile(user)
+
+    await user.click(screen.getByRole('button', { name: /Bangun dataset analisis/ }))
+    await screen.findByText('Pratinjau data siap analisis')
+
+    const panel = screen
+      .getByRole('button', { name: /Pratinjau data siap analisis/ })
+      .closest('section') as HTMLElement
+
+    expect(
+      within(panel).getByText(
+        'Menampilkan sampel baris dan kolom terpilih yang akan diproses pada tahap clustering.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(panel).getByRole('columnheader', { name: 'ID Pelanggan' })).toBeInTheDocument()
+    expect(within(panel).getByRole('columnheader', { name: 'Tanggal transaksi' })).toBeInTheDocument()
+    expect(within(panel).getByRole('columnheader', { name: 'Jumlah transaksi' })).toBeInTheDocument()
+    expect(within(panel).getByRole('columnheader', { name: 'ID Transaksi' })).toBeInTheDocument()
+    expect(within(panel).getByRole('columnheader', { name: 'Tipe transaksi' })).toBeInTheDocument()
+    // Unmapped raw columns are not echoed back in the analysis preview.
+    expect(within(panel).queryByRole('columnheader', { name: 'customer_id' })).not.toBeInTheDocument()
+    // Only the Purchase row survives the frontend filter.
+    expect(within(panel).getAllByText('Purchase').length).toBeGreaterThan(0)
+    expect(within(panel).getByText('2000')).toBeInTheDocument()
+    expect(within(panel).queryByText('Refund')).not.toBeInTheDocument()
+    expect(within(panel).queryByText('Withdrawal')).not.toBeInTheDocument()
+  })
+
+  it('explains when the first five raw rows contain no matching type', async () => {
+    const user = userEvent.setup()
+    const uploadedOnlyRefunds: UploadResult = {
+      ...UPLOADED,
+      n_columns: 5,
+      columns: [...UPLOADED.columns, 'txn_type'],
+      preview: [
+        { customer_id: 'C1', txn_date: '2024-01-01', amount: 1000, txn_id: 'T1', txn_type: 'Refund' },
+        { customer_id: 'C2', txn_date: '2024-01-02', amount: 2000, txn_id: 'T2', txn_type: 'Refund' },
+      ],
+      field_mapping: {
+        ...UPLOADED.field_mapping,
+        transaction_type_field: 'txn_type',
+        transaction_type_values: ['Purchase'],
+      },
+    }
+    vi.stubGlobal(
+      'fetch',
+      makeFetch({
+        inspect: async () => json(INSPECT_WITH_TYPE),
+        upload: async () => json(uploadedOnlyRefunds),
+      }),
+    )
+    renderPage()
+    await selectFile(user)
+
+    await user.click(screen.getByRole('button', { name: /Bangun dataset analisis/ }))
+    await screen.findByText('Pratinjau data siap analisis')
+
+    const panel = screen
+      .getByRole('button', { name: /Pratinjau data siap analisis/ })
+      .closest('section') as HTMLElement
+
+    expect(within(panel).getByText(/Tidak ada baris bertipe/)).toBeInTheDocument()
+    expect(within(panel).queryByText('Refund')).not.toBeInTheDocument()
+    expect(within(panel).getByText(/5 baris pertama file sebelum penyaringan/)).toBeInTheDocument()
+  })
 })
 
 describe('UploadPage formatting', () => {
@@ -602,7 +712,7 @@ describe('UploadPage formatting', () => {
     renderPage()
     await selectFile(user)
 
-    const table = screen.getByRole('heading', { name: 'Kualitas kolom' })
+    const table = screen.getByRole('button', { name: /Ringkasan kualitas kolom/ })
       .closest('section') as HTMLElement
     expect(within(table).getAllByText('—').length).toBeGreaterThanOrEqual(2)
   })

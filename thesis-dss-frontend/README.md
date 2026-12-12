@@ -83,6 +83,20 @@ between routes; they are not written to browser storage and are cleared when
 the app is reloaded or signed out. Session identifiers are used internally
 for API requests but are not displayed in the interface.
 
+Clustering runs as an asynchronous backend job. The page polls the job status
+and keeps the opaque job id in `sessionStorage` (keyed by session) so a page
+refresh can resume monitoring the same run. Only the job id is stored there;
+the uploaded dataset, results, and customer values are never written to
+browser storage. When a new tab has no stored job id, the page asks
+`GET /api/clustering/active` for the pending/running job belonging to that
+session and attaches to it automatically. Transient start or polling failures
+(offline, timeout, 5xx) are retried with capped exponential backoff, and the
+page checks again immediately when the browser comes back online or the tab
+becomes visible. If the backend is unreachable for longer than the polling
+retry window, the job id is retained and the user can refresh or retry without
+starting a duplicate backend job; the start endpoint reuses an active job for
+the same session.
+
 ## Useful commands
 
 ```bash

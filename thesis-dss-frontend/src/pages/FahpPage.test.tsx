@@ -172,7 +172,7 @@ describe('FahpPage form', () => {
     installFetch()
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Pembobotan FAHP' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pembobotan kriteria (FAHP)' })).toBeInTheDocument()
     expect(screen.getByText(/transactions\.csv/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Kriteria utama' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Subkriteria Risiko' })).toBeInTheDocument()
@@ -214,7 +214,12 @@ describe('FahpPage form', () => {
     expect(payload.children[0].children).toHaveLength(3)
 
     expect(screen.getByText(/Dihitung dari perbandingan yang dikirim/)).toBeInTheDocument()
+    expect(screen.getByText('Konsistensi penilaian valid (CR < 0,10)')).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: /Detail kalkulasi FAHP & uji konsistensi/ }),
+    )
     expect(screen.getByText('Konsistensi per tingkat')).toBeInTheDocument()
+    expect(screen.getByText('Bobot lokal per tingkat')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Lanjut ke VIKOR' })).toHaveAttribute('href', '/vikor')
     expect(JSON.parse(window.localStorage.getItem('pipeline_status') ?? '{}')).toMatchObject({
       fahp: 'done',
@@ -272,6 +277,43 @@ describe('FahpPage cached result', () => {
     expect(screen.getByText(/Dimuat dari hasil tersimpan untuk sesi ini/)).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/fahp/result?session_id=session-1', expect.anything())
     expect(screen.getByRole('link', { name: 'Lanjut ke VIKOR' })).toHaveAttribute('href', '/vikor')
+  })
+
+  it('warns when a cached result has a level at or above the CR threshold', async () => {
+    installFetch({
+      session: async () => json(sessionInfo({
+        stages: {
+          upload: true,
+          clustering: true,
+          fahp: true,
+          vikor: false,
+          sensitivity: false,
+        },
+      })),
+      result: async () => json({
+        ...FAHP_RESULT,
+        consistency_log: {
+          ...FAHP_RESULT.consistency_log,
+          root: {
+            ...consistencyLevel(
+              5,
+              ['Risiko', 'Biaya', 'Keuntungan', 'Kemudahan', 'Hubungan'],
+              0.2,
+            ),
+            CR: 0.15,
+            is_consistent: false,
+          },
+        },
+      }),
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('Perlu penyesuaian: terdapat perbandingan dengan CR ≥ 0,10'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Konsistensi penilaian valid (CR < 0,10)')).not.toBeInTheDocument()
+    // The technical accordion stays closed by default.
+    expect(screen.queryByText('Konsistensi per tingkat')).not.toBeInTheDocument()
   })
 
   it('ignores result_not_ready and leaves the form usable', async () => {

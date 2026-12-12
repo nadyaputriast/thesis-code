@@ -158,9 +158,24 @@ function RankingTable({ cluster }: { cluster: VikorClusterEvaluation }) {
           <tr>
             <th className="px-3 py-2.5">Peringkat</th>
             <th className="px-3 py-2.5">Strategi pemasaran</th>
-            <th className="px-3 py-2.5">Q</th>
-            <th className="px-3 py-2.5">d(strategi, centroid)</th>
-            <th className="px-3 py-2.5">Kompromi</th>
+            <th className="px-3 py-2.5">
+              Q
+              <span className="mt-0.5 block text-[11px] font-normal normal-case tracking-normal text-slate-500">
+                Skor kompromi (lebih kecil lebih baik)
+              </span>
+            </th>
+            <th className="px-3 py-2.5">
+              d(strategi, centroid)
+              <span className="mt-0.5 block text-[11px] font-normal normal-case tracking-normal text-slate-500">
+                Jarak ke profil segmen (lebih kecil lebih sesuai)
+              </span>
+            </th>
+            <th className="px-3 py-2.5">
+              Kompromi
+              <span className="mt-0.5 block text-[11px] font-normal normal-case tracking-normal text-slate-500">
+                Lolos syarat VIKOR
+              </span>
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -201,6 +216,68 @@ function RankingTable({ cluster }: { cluster: VikorClusterEvaluation }) {
           })}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+function TopStrategyCard({ cluster }: { cluster: VikorClusterEvaluation }) {
+  const top = cluster.recommended_ranking[0]
+  if (!top) return null
+
+  const label = top.alternative_label ?? `Strategi ${top.alternative_index + 1}`
+  const validCount = cluster.valid_compromise_solutions.length
+  const topIsValid = cluster.valid_compromise_solutions.includes(top.alternative_index)
+
+  const validity = !topIsValid
+    ? {
+        tone: 'amber' as const,
+        title: 'Belum tervalidasi sebagai solusi kompromi',
+        detail:
+          'Strategi #1 belum lolos syarat kompromi VIKOR. Tinjau himpunan kompromi di bawah sebelum memakai rekomendasi ini.',
+      }
+    : validCount === 1
+      ? {
+          tone: 'emerald' as const,
+          title: 'Kompromi tervalidasi',
+          detail:
+            'Strategi ini unggul dengan selisih Q yang cukup dan stabil pada S atau R, sehingga layak menjadi satu rekomendasi utama.',
+        }
+      : {
+          tone: 'amber' as const,
+          title: `Kompromi valid, belum tunggal (${validCount} strategi)`,
+          detail:
+            'Strategi #1 dapat diprioritaskan, tetapi kandidat lain juga memenuhi syarat. Keputusan akhir perlu mempertimbangkan konteks bisnis.',
+        }
+
+  const toneClass = validity.tone === 'emerald'
+    ? 'border-emerald-200 bg-emerald-50'
+    : 'border-amber-200 bg-amber-50'
+
+  return (
+    <div className={`rounded-md border px-4 py-3 ${toneClass}`}>
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        Rekomendasi strategi utama
+      </p>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <p className="text-lg font-semibold text-slate-900">{label}</p>
+        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
+          Peringkat #1 · Q terendah
+        </span>
+      </div>
+      <p
+        className={`mt-2 text-sm font-medium ${
+          validity.tone === 'emerald' ? 'text-emerald-900' : 'text-amber-900'
+        }`}
+      >
+        {validity.title}
+      </p>
+      <p
+        className={`mt-0.5 text-xs leading-5 ${
+          validity.tone === 'emerald' ? 'text-emerald-800' : 'text-amber-800'
+        }`}
+      >
+        {validity.detail}
+      </p>
     </div>
   )
 }
@@ -738,8 +815,12 @@ function VikorWorkspace({
                 <Metric label="β (komponen cluster)" value={format(displayedBeta, 2)} />
               </div>
 
-              <Panel title="Jelajahi skenario v dan β">
+              <Panel title="Simulasi skenario keputusan (Parameter v dan β)">
                 <p className="text-sm leading-6 text-slate-600">
+                  Geser parameter untuk menguji perubahan peringkat strategi antara pendekatan
+                  mayoritas (v) dan kesesuaian karakter klaster (β).
+                </p>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
                   Hasil utama dihitung pada v = {format(baseV, 1)} dan β = {format(baseBeta, 1)}.
                   Geser kedua parameter untuk melihat peringkat pada skenario lain dari sapuan
                   121 kombinasi yang sudah tersimpan. Perubahan di sini hanya membaca cache;
@@ -846,6 +927,8 @@ function VikorWorkspace({
                   id="vikor-cluster-detail"
                   ref={clusterDetailRef}
                 >
+                  <TopStrategyCard cluster={activeCluster} />
+
                   <Panel title={`Cluster ${activeCluster.cluster_index + 1} · peringkat kompromi`}>
                     <p className="mb-3 text-xs leading-5 text-slate-500">
                       Q = (1 − β)·Q<sub>base</sub> + β·d(strategi, centroid), dengan v ={' '}
@@ -1034,8 +1117,8 @@ export default function VikorPage() {
   return (
     <>
       <PageHeading
-        title="Peringkat kompromi VIKOR"
-        description="Peringkatkan strategi pemasaran per segmen pelanggan menggunakan bobot FAHP, centroid segmen, dan sapuan stabilitas 121 skenario."
+        title="Rekomendasi strategi pemasaran (VIKOR)"
+        description="Pemeringkatan strategi terbaik untuk setiap segmen nasabah berdasarkan bobot prioritas FAHP dan karakteristik klaster."
       />
 
       {sessionId ? (

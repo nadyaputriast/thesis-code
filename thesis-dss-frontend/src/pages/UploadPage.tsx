@@ -12,7 +12,12 @@ import {
   type UploadInspectResult,
   type UploadResult,
 } from '@/lib/api'
-import { DataTable, ErrorNotice, PageHeading, Panel } from '@/components/common/WorkflowUI'
+import {
+  CollapsiblePanel,
+  DataTable,
+  ErrorNotice,
+  PageHeading,
+} from '@/components/common/WorkflowUI'
 import { useUploadWorkflow } from '@/components/layout/uploadWorkflow'
 import { beginTask } from '@/lib/busy'
 
@@ -54,6 +59,47 @@ const LOOKS_LIKE_LABELS: Record<ColumnProfile['looks_like'], string> = {
   date: 'tanggal',
   number: 'angka',
   text: 'teks',
+}
+
+/** Business-friendly labels for the quality table; the dtype stays as a subtitle. */
+const DATA_TYPE_LABELS: Record<ColumnProfile['looks_like'], string> = {
+  date: 'Tanggal',
+  number: 'Angka',
+  text: 'Teks',
+}
+
+/** Read a mapped column name from the response, falling back only when the key is absent. */
+function readMappingField(mapping: Record<string, unknown>, key: string, fallback: string): string {
+  if (!Object.prototype.hasOwnProperty.call(mapping, key)) return fallback
+  const value = mapping[key]
+  return typeof value === 'string' ? value : ''
+}
+
+/**
+ * The backend reports `transaction_type_values` as a list, but the form can
+ * send a comma-separated string. Accept both so the preview filter always
+ * matches what was actually submitted.
+ */
+function splitTypeValues(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean)
+  }
+  if (typeof value === 'string') {
+    return value.split(',').map((item) => item.trim()).filter(Boolean)
+  }
+  return []
+}
+
+function matchesTransactionType(
+  row: Record<string, unknown>,
+  field: string,
+  values: string[],
+): boolean {
+  if (!field || values.length === 0) return true
+  const raw = row[field]
+  if (raw == null) return false
+  const cell = String(raw).trim().toLowerCase()
+  return values.some((value) => value.toLowerCase() === cell)
 }
 
 function ColumnSelect({
@@ -367,16 +413,37 @@ export default function UploadPage() {
 
   const busy = inspectBusy || uploadBusy
 
+  // `result.preview` is the first five rows of the raw file, taken *before* the
+  // transaction-type filter. Keep only the rows that match the submitted filter
+  // and only the mapped columns, so "data siap analisis" cannot contradict the
+  // "Nilai yang dianalisis" selection.
+  const retainedMapping = result?.field_mapping ?? {}
+  const retainedTypeField = readMappingField(retainedMapping, 'transaction_type_field', '')
+  const retainedTypeValues = splitTypeValues(retainedMapping.transaction_type_values)
+  const retainedPreviewColumns = result
+    ? [
+        { key: readMappingField(retainedMapping, 'customer_id_field', ''), label: 'ID Pelanggan' },
+        { key: readMappingField(retainedMapping, 'date_field', ''), label: 'Tanggal transaksi' },
+        { key: readMappingField(retainedMapping, 'amount_field', ''), label: 'Jumlah transaksi' },
+        { key: readMappingField(retainedMapping, 'transaction_id_field', ''), label: 'ID Transaksi' },
+        { key: readMappingField(retainedMapping, 'transaction_type_field', ''), label: 'Tipe transaksi' },
+      ].filter((column) => Boolean(column.key))
+    : []
+  const retainedPreviewRows = (result?.preview ?? [])
+    .filter((row) => matchesTransactionType(row, retainedTypeField, retainedTypeValues))
+    .slice(0, 5)
+  const hasRetainedTypeFilter = Boolean(retainedTypeField && retainedTypeValues.length > 0)
+
   return (
     <>
       <PageHeading
         title="Unggah transaksi"
-        description="File dibaca sekali, diprofilkan, lalu disiapkan. Pembersihan dan transformasi dijalankan nanti di dalam clustering agar laporan dapat direproduksi."
+        description="Unggah data transaksi nasabah untuk dipetakan dan divalidasi sebelum proses segmentasi."
       />
 
       {error && <ErrorNotice message={error.message} />}
 
-      <Panel title="1 · Pilih file transaksi">
+      <CollapsiblePanel defaultOpen title="Pilih file transaksi">
         <form className="space-y-4" onSubmit={submit}>
           <label className="block space-y-1.5 text-sm font-medium text-slate-700">
             <span>Ekspor CSV atau Excel (satu baris per transaksi)</span>
@@ -588,21 +655,27 @@ export default function UploadPage() {
             </>
           )}
         </form>
-      </Panel>
+      </CollapsiblePanel>
 
       {inspect && (
         <div className="mt-5 space-y-5">
-          <Panel title="Kualitas kolom">
-            <p className="mb-3 text-sm text-slate-500">
-              Diambil dari baris-baris awal file. &ldquo;Dapat diurai&rdquo; adalah banyaknya nilai yang
-              sesuai dengan tipe terdeteksi — jumlah baris yang benar-benar dibuang muncul di laporan
-              pembersihan setelah clustering dijalankan.
-            </p>
+          <CollapsiblePanel
+            defaultOpen
+            description="Pemeriksaan otomatis pada sampel awal data untuk memastikan kolom wajib terbaca dengan benar."
+            title="Ringkasan kualitas kolom"
+          >
             <DataTable
               headers={['Kolom', 'Tipe', 'Dapat diurai', 'Kosong', 'Unik', 'Digunakan sebagai', 'Contoh nilai']}
               rows={profiles.map((profile) => [
                 profile.name,
-                `${LOOKS_LIKE_LABELS[profile.looks_like]} (${profile.dtype})`,
+                <span className="flex flex-col leading-tight">
+                  <span className="font-medium text-slate-800">
+                    {DATA_TYPE_LABELS[profile.looks_like]}
+                  </span>
+                  <span className="text-xs text-slate-400" title={profile.dtype}>
+                    {profile.dtype}
+                  </span>
+                </span>,
                 formatRate(profile.parse_rate),
                 formatNullPercent(profile.null_percent),
                 formatInt(profile.unique),
@@ -610,22 +683,22 @@ export default function UploadPage() {
                 profile.sample_values.join(' · ') || '—',
               ])}
             />
-          </Panel>
+          </CollapsiblePanel>
 
-          <Panel title="Pratinjau file (baris pertama)">
+          <CollapsiblePanel title="Pratinjau data mentah (5 baris pertama)">
             <DataTable
               headers={inspect.columns}
               rows={inspect.preview.map((row) =>
                 inspect.columns.map((column) => String(row[column] ?? '')),
               )}
             />
-          </Panel>
+          </CollapsiblePanel>
         </div>
       )}
 
       {result && (
         <div className="mt-5 space-y-5">
-          <Panel title="Sesi siap">
+          <CollapsiblePanel defaultOpen title="Sesi siap">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 { label: 'Baris dalam file', value: formatInt(result.n_rows) },
@@ -687,16 +760,37 @@ export default function UploadPage() {
             >
               Lanjut ke clustering
             </button>
-          </Panel>
+          </CollapsiblePanel>
 
-          <Panel title="Pratinjau data yang dipertahankan">
+          <CollapsiblePanel
+            defaultOpen
+            description="Menampilkan sampel baris dan kolom terpilih yang akan diproses pada tahap clustering."
+            title="Pratinjau data siap analisis"
+          >
+            {hasRetainedTypeFilter && (
+              <p className="text-xs text-slate-500">
+                Sampel diambil dari 5 baris pertama file sebelum penyaringan; hanya baris dengan
+                tipe{' '}
+                <span className="font-medium text-slate-700">
+                  {retainedTypeValues.join(', ')}
+                </span>{' '}
+                yang ditampilkan.
+              </p>
+            )}
             <DataTable
-              headers={result.columns}
-              rows={result.preview.map((row) =>
-                result.columns.map((column) => String(row[column] ?? '')),
+              headers={retainedPreviewColumns.map((column) => column.label)}
+              rows={retainedPreviewRows.map((row) =>
+                retainedPreviewColumns.map((column) => String(row[column.key] ?? '')),
               )}
             />
-          </Panel>
+            {hasRetainedTypeFilter && retainedPreviewRows.length === 0 && (
+              <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                Tidak ada baris bertipe {retainedTypeValues.join(', ')} pada 5 baris pertama file.
+                Dataset analisis tetap memproses seluruh baris yang cocok saat clustering
+                dijalankan.
+              </p>
+            )}
+          </CollapsiblePanel>
         </div>
       )}
     </>

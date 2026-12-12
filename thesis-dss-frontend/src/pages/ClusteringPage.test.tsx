@@ -193,6 +193,34 @@ const RESULT: ClusteringResult = {
   lrfm_details: LRFM_DETAILS,
 }
 
+function jobStart(overrides: Record<string, unknown> = {}) {
+  return {
+    job_id: 'job-1',
+    session_id: 'session-1',
+    status: 'running',
+    step: 'queued',
+    progress_percent: 1,
+    message: 'Proses clustering diantrekan dan akan segera dijalankan.',
+    created_at: 1,
+    updated_at: 1,
+    ...overrides,
+  }
+}
+
+function jobStatus(overrides: Record<string, unknown> = {}) {
+  return {
+    ...jobStart(),
+    status: 'completed',
+    step: 'completed',
+    progress_percent: 100,
+    message: 'Clustering selesai.',
+    error: null,
+    result: RESULT,
+    finished_at: 2,
+    ...overrides,
+  }
+}
+
 function sessionInfo(overrides: Partial<SessionInfo> = {}): SessionInfo {
   return {
     session_id: 'session-1',
@@ -236,17 +264,32 @@ function installFetch(
     session?: () => Promise<Response>
     result?: () => Promise<Response>
     run?: () => Promise<Response>
+    status?: () => Promise<Response>
+    active?: () => Promise<Response>
   } = {},
 ) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith('/api/session/')) {
       return overrides.session ? overrides.session() : json(sessionInfo())
     }
+    if (url.startsWith('/api/clustering/active')) {
+      return (
+        overrides.active ??
+        (() =>
+          json(
+            { detail: 'No active clustering job.', code: 'no_active_job' },
+            404,
+          ))
+      )()
+    }
+    if (url.startsWith('/api/clustering/status/')) {
+      return overrides.status ? overrides.status() : json(jobStatus())
+    }
     if (url.startsWith('/api/clustering/result')) {
       return overrides.result ? overrides.result() : json(RESULT)
     }
     if (url.startsWith('/api/clustering/compare') && init?.method === 'POST') {
-      return overrides.run ? overrides.run() : json(RESULT)
+      return overrides.run ? overrides.run() : json(jobStart())
     }
     throw new Error(`Unexpected request: ${init?.method ?? 'GET'} ${url}`)
   })
@@ -262,8 +305,16 @@ function renderPage() {
   )
 }
 
+function technicalDetailsButton() {
+  return screen.getByRole('button', { name: /Detail statistik & validasi model/ })
+}
+
+const JOB_STORAGE_KEY = 'clustering_job_id:session-1'
+
 afterEach(() => {
   vi.unstubAllGlobals()
+  window.localStorage.clear()
+  window.sessionStorage.clear()
 })
 
 describe('ClusteringPage session states', () => {
@@ -365,7 +416,7 @@ describe('ClusteringPage session states', () => {
     window.localStorage.setItem('session_id', 'session-1')
     installFetch()
     renderPage()
-    await screen.findByRole('heading', { name: 'Clustering' })
+    await screen.findByRole('heading', { name: 'Segmentasi nasabah (Clustering)' })
 
     window.localStorage.removeItem('session_id')
     window.dispatchEvent(new Event('session-updated'))
@@ -379,21 +430,60 @@ describe('ClusteringPage cached result', () => {
     window.localStorage.setItem('session_id', 'session-1')
   })
 
-  it('renders preprocessing, EDA, model selection, evaluation and the dashboard', async () => {
+  it('shows the main segmentation result first and keeps technical details collapsed', async () => {
     installFetch()
+    const user = userEvent.setup()
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Langkah 1 · Prapemrosesan data' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Analisis data eksploratif/ })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Langkah 2 · Pemilihan model' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Langkah 3 · Evaluasi' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /Interpretasi segmen · RFM/ })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Ringkasan pembagian segmen nasabah/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ringkasan hasil segmentasi' })).toBeInTheDocument()
+    expect(screen.getByText('Metode terpilih')).toBeInTheDocument()
+    expect(screen.getByText('Jumlah klaster terpilih')).toBeInTheDocument()
+    expect(screen.getByText('Total nasabah terklaster')).toBeInTheDocument()
+    expect(screen.getByText('Skor kualitas klaster (Silhouette)')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Proporsi ukuran klaster' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Peta distribusi klaster 3D (R, F, M)' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', {
+        name: 'Profil karakteristik tiap klaster (Rata-rata RFM)',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Cluster 1:/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Lanjut ke pembobotan FAHP' }),
+    ).toBeInTheDocument()
     expect(screen.getByText(/Dataset:/)).toBeInTheDocument()
     expect(screen.getByText('transactions.csv')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Lanjut ke FAHP' })).toBeInTheDocument()
 
-    // Segment dashboard is the winning model.
-    expect(screen.getByRole('heading', { name: 'Ukuran segmen RFM' })).toBeInTheDocument()
+    const technical = technicalDetailsButton()
+    expect(technical).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      screen.queryByRole('heading', {
+        name: 'Langkah 1 · Ringkasan pra-pemrosesan & audit pembersihan',
+      }),
+    ).not.toBeInTheDocument()
+
+    await user.click(technical)
+
+    expect(technical).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      screen.getByRole('heading', {
+        name: 'Langkah 1 · Ringkasan pra-pemrosesan & audit pembersihan',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Aturan parameter fitur RFM' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Analisis data eksploratif' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', {
+        name: 'Langkah 2 · Perbandingan evaluasi jumlah klaster (k = 3–8)',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Validasi model terpilih' })).toBeInTheDocument()
 
     // Profile and cleaning evidence.
     expect(screen.getByText('Transaksi dalam file')).toBeInTheDocument()
@@ -411,8 +501,14 @@ describe('ClusteringPage cached result', () => {
     installFetch()
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('heading', { name: 'Langkah 1 · Prapemrosesan data' })
+    await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' })
+    await user.click(technicalDetailsButton())
 
+    expect(
+      screen.getByRole('heading', {
+        name: 'Langkah 1 · Ringkasan pra-pemrosesan & audit pembersihan',
+      }),
+    ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /1 · Pembersihan data/ })).toBeInTheDocument()
     expect(screen.getByText(/Baris sebelum:/)).toBeInTheDocument()
 
@@ -430,7 +526,8 @@ describe('ClusteringPage cached result', () => {
     installFetch()
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('heading', { name: 'Langkah 2 · Pemilihan model' })
+    await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' })
+    await user.click(technicalDetailsButton())
 
     await user.click(screen.getByRole('button', { name: /Bukti langkah 2/ }))
     expect(screen.getByRole('img', { name: /^RFM — Metode elbow/ })).toBeInTheDocument()
@@ -445,7 +542,8 @@ describe('ClusteringPage cached result', () => {
     installFetch()
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('heading', { name: 'Langkah 1 · Prapemrosesan data' })
+    await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' })
+    await user.click(technicalDetailsButton())
 
     await user.click(screen.getByRole('button', { name: /Rincian waktu proses/ }))
     expect(screen.getAllByText('Pembersihan data').length).toBeGreaterThanOrEqual(2)
@@ -458,7 +556,11 @@ describe('ClusteringPage cached result', () => {
       result: async () =>
         json({ ...RESULT, winning_silhouette_score: 0.1, rfm_details: { ...RFM_DETAILS, silhouette_score: 0.1 } }),
     })
+    const user = userEvent.setup()
     renderPage()
+
+    await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' })
+    await user.click(technicalDetailsButton())
 
     expect(await screen.findByText(/Skor silhouette di bawah 0,25/)).toBeInTheDocument()
   })
@@ -473,7 +575,11 @@ describe('ClusteringPage cached result', () => {
           lrfm_details: { ...LRFM_DETAILS, feature_correlation: null },
         }),
     })
+    const user = userEvent.setup()
     renderPage()
+
+    await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' })
+    await user.click(technicalDetailsButton())
 
     expect(
       await screen.findByText(/Hasil tersimpan ini dibuat sebelum kolom EDA ditambahkan/),
@@ -496,8 +602,31 @@ describe('ClusteringPage cached result', () => {
     })
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: /Interpretasi segmen · LRFM/ })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Ukuran segmen LRFM' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Ringkasan hasil segmentasi' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Proporsi ukuran klaster' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', {
+        name: 'Profil karakteristik tiap klaster (Rata-rata LRFM)',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('ignores a stale stored job id when a cached result exists', async () => {
+    window.sessionStorage.setItem(JOB_STORAGE_KEY, 'job-stale')
+    installFetch({
+      status: async () =>
+        json({ detail: 'Clustering job tidak ditemukan.', code: 'job_not_found' }, 404),
+    })
+    renderPage()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(window.sessionStorage.getItem(JOB_STORAGE_KEY)).toBeNull())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Jalankan ulang perbandingan clustering' }),
+    ).toBeEnabled()
   })
 
   it('renders cleaning reasons and correlation fallbacks from partial results', async () => {
@@ -536,7 +665,11 @@ describe('ClusteringPage cached result', () => {
           },
         }),
     })
+    const user = userEvent.setup()
     renderPage()
+
+    await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' })
+    await user.click(technicalDetailsButton())
 
     expect(await screen.findByText(/hilang 1/)).toBeInTheDocument()
     expect(screen.getByText(/non-numerik 2/)).toBeInTheDocument()
@@ -597,7 +730,8 @@ describe('ClusteringPage cached result', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Langkah 1 · Prapemrosesan data' })
+    await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' })
+    await user.click(technicalDetailsButton())
     await user.click(screen.getByRole('button', { name: /Transformasi data/ }))
 
     expect(
@@ -623,7 +757,8 @@ describe('ClusteringPage cached result', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Langkah 2 · Pemilihan model' })
+    await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' })
+    await user.click(technicalDetailsButton())
     await user.click(screen.getByRole('button', { name: /Detail teknis/ }))
 
     expect(screen.getByText('Data centroid tidak ada dalam respons ini.')).toBeInTheDocument()
@@ -644,14 +779,44 @@ describe('ClusteringPage run', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }))
 
-    expect(await screen.findByRole('heading', { name: 'Langkah 1 · Prapemrosesan data' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' }),
+    ).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/clustering/compare'))).toBe(true)
     expect(JSON.parse(window.localStorage.getItem('pipeline_status') ?? '{}')).toEqual({
       clustering: 'done',
     })
   })
 
-  it('reports a failed run and stores the error badge', async () => {
+  it('retries a transient start failure without duplicating the job', async () => {
+    let runCalls = 0
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      run: async () => {
+        runCalls += 1
+        if (runCalls === 1) throw new Error('Koneksi terputus')
+        return json(jobStart())
+      },
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }))
+
+    expect(await screen.findByText(/Mencoba memulai clustering lagi/)).toHaveTextContent(
+      'percobaan 1/3',
+    )
+    expect(
+      await screen.findByRole(
+        'heading',
+        { name: 'Hasil segmentasi nasabah' },
+        { timeout: 4000 },
+      ),
+    ).toBeInTheDocument()
+    expect(runCalls).toBe(2)
+  }, 8000)
+
+  it('reports a failed start request and stores the error badge', async () => {
     installFetch({
       session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
       run: async () => json({ detail: 'Clustering gagal', code: 'pipeline_error' }, 400),
@@ -665,6 +830,180 @@ describe('ClusteringPage run', () => {
     expect(JSON.parse(window.localStorage.getItem('pipeline_status') ?? '{}')).toEqual({
       clustering: 'error',
     })
+  })
+
+  it('shows the backend error when the background job fails', async () => {
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      status: async () =>
+        json(
+          jobStatus({
+            status: 'failed',
+            step: 'failed',
+            progress_percent: 40,
+            message: 'Clustering gagal.',
+            error: 'Hanya 1 pelanggan ditemukan.',
+            result: null,
+          }),
+        ),
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Hanya 1 pelanggan ditemukan.')
+    expect(JSON.parse(window.localStorage.getItem('pipeline_status') ?? '{}')).toEqual({
+      clustering: 'error',
+    })
+  })
+
+  it('shows the polling progress and disables the run button while the job runs', async () => {
+    const pendingPoll = new Promise<Response>(() => {})
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      status: () => pendingPoll,
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    const button = await screen.findByRole('button', {
+      name: 'Jalankan perbandingan clustering',
+    })
+    await user.click(button)
+
+    expect(await screen.findByRole('progressbar', { name: 'Progres clustering' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Proses clustering diantrekan')
+    expect(screen.getByRole('button', { name: 'Clustering sedang berjalan…' })).toBeDisabled()
+  })
+
+  it('persists the active job id and resumes polling after a remount', async () => {
+    const pendingPoll = new Promise<Response>(() => {})
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      status: () => pendingPoll,
+    })
+    const user = userEvent.setup()
+    const first = renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }))
+    await waitFor(() => expect(window.sessionStorage.getItem(JOB_STORAGE_KEY)).toBe('job-1'))
+    first.unmount()
+
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      status: async () =>
+        json(
+          jobStatus({
+            status: 'running',
+            step: 'cleaning',
+            progress_percent: 30,
+            message: 'Membersihkan data.',
+            result: null,
+            finished_at: null,
+          }),
+        ),
+    })
+    renderPage()
+
+    expect(
+      await screen.findByRole('progressbar', { name: 'Progres clustering' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Membersihkan data.')
+    expect(
+      screen.getByRole('button', { name: 'Clustering sedang berjalan…' }),
+    ).toBeDisabled()
+    expect(window.sessionStorage.getItem(JOB_STORAGE_KEY)).toBe('job-1')
+  })
+
+  it('keeps the job id and retries after a transient polling failure', async () => {
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      status: async () => {
+        throw new Error('Koneksi terputus')
+      },
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }))
+
+    expect(await screen.findByText(/Mencoba lagi otomatis/)).toHaveTextContent(
+      'percobaan 1/4',
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clustering sedang berjalan…' })).toBeDisabled()
+    expect(window.sessionStorage.getItem(JOB_STORAGE_KEY)).toBe('job-1')
+  })
+
+  it('recovers from a transient polling failure without a refresh', async () => {
+    let statusCalls = 0
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      status: async () => {
+        statusCalls += 1
+        if (statusCalls === 1) throw new Error('Koneksi terputus')
+        return json(jobStatus())
+      },
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }))
+
+    expect(await screen.findByText(/Mencoba lagi otomatis/)).toBeInTheDocument()
+    expect(
+      await screen.findByRole(
+        'heading',
+        { name: 'Hasil segmentasi nasabah' },
+        { timeout: 7000 },
+      ),
+    ).toBeInTheDocument()
+    expect(statusCalls).toBeGreaterThanOrEqual(2)
+    expect(window.sessionStorage.getItem(JOB_STORAGE_KEY)).toBeNull()
+  }, 10000)
+
+  it('checks immediately when the browser comes back online', async () => {
+    let statusCalls = 0
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      status: async () => {
+        statusCalls += 1
+        if (statusCalls === 1) throw new Error('Koneksi terputus')
+        return json(jobStatus())
+      },
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }))
+    expect(await screen.findByText(/Mencoba lagi otomatis/)).toBeInTheDocument()
+
+    window.dispatchEvent(new Event('online'))
+
+    expect(
+      await screen.findByRole(
+        'heading',
+        { name: 'Hasil segmentasi nasabah' },
+        { timeout: 2000 },
+      ),
+    ).toBeInTheDocument()
+    expect(statusCalls).toBeGreaterThanOrEqual(2)
+  })
+
+  it('clears the stored job id once the job completes', async () => {
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' }),
+    ).toBeInTheDocument()
+    expect(window.sessionStorage.getItem(JOB_STORAGE_KEY)).toBeNull()
   })
 
   it('clears the session when a run reports expiration', async () => {
@@ -695,10 +1034,83 @@ describe('ClusteringPage run', () => {
     await user.click(await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }))
 
     window.localStorage.setItem('session_id', 'other-session')
-    resolveRun?.(json(RESULT))
+    resolveRun?.(json(jobStart()))
 
     await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Langkah 1 · Prapemrosesan data' })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole('heading', { name: 'Hasil segmentasi nasabah' }),
+      ).not.toBeInTheDocument(),
     )
+  })
+})
+
+describe('ClusteringPage cross-tab resume', () => {
+  beforeEach(() => {
+    window.localStorage.setItem('session_id', 'session-1')
+  })
+
+  it('attaches to a running job discovered from the server in a new tab', async () => {
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      active: async () =>
+        json(
+          jobStatus({
+            status: 'running',
+            step: 'cleaning',
+            progress_percent: 30,
+            message: 'Membersihkan data.',
+            result: null,
+            finished_at: null,
+          }),
+        ),
+      status: async () =>
+        json(
+          jobStatus({
+            status: 'running',
+            step: 'cleaning',
+            progress_percent: 30,
+            message: 'Membersihkan data.',
+            result: null,
+            finished_at: null,
+          }),
+        ),
+    })
+    renderPage()
+
+    expect(
+      await screen.findByRole('progressbar', { name: 'Progres clustering' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Membersihkan data.')
+    expect(
+      screen.getByRole('button', { name: 'Clustering sedang berjalan…' }),
+    ).toBeDisabled()
+    expect(window.sessionStorage.getItem(JOB_STORAGE_KEY)).toBe('job-1')
+  })
+
+  it('does not surface an error when there is no active job to attach to', async () => {
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+    })
+    renderPage()
+
+    expect(
+      await screen.findByRole('button', { name: 'Jalankan perbandingan clustering' }),
+    ).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('progressbar', { name: 'Progres clustering' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('clears the session when active-job lookup reports expiration', async () => {
+    installFetch({
+      session: async () => json(sessionInfo({ stages: { ...sessionInfo().stages, clustering: false } })),
+      active: async () =>
+        json({ detail: 'Sesi hilang', code: 'session_expired' }, 404),
+    })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Sesi berakhir' })).toBeInTheDocument()
+    expect(window.localStorage.getItem('session_id')).toBeNull()
   })
 })

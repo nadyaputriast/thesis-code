@@ -51,22 +51,16 @@ function MiniMetric({ label, value }: { label: string; value: string }) {
   )
 }
 
-function SegmentSizes({
-  model,
-  sizes,
-  readings,
-}: {
-  model: string
-  sizes: number[]
-  readings: string[]
-}) {
+function SegmentSizes({ sizes }: { sizes: number[] }) {
   const total = sizes.reduce((sum, size) => sum + size, 0) || 1
+  const largest = Math.max(...sizes)
+  const smallest = Math.min(...sizes)
 
   return (
-    <Panel title={`Ukuran segmen ${model}`}>
+    <Panel title="Proporsi ukuran klaster">
       <p className="mb-4 text-sm text-slate-500">
-        Proporsi pelanggan yang dikelompokkan per segmen. Nomor segmen sama dengan tabel di
-        bawah.
+        Proporsi pelanggan yang dikelompokkan per segmen. Nomor segmen sama dengan tabel profil
+        di bawah.
       </p>
       <ul className="space-y-3">
         {sizes.map((size, index) => (
@@ -83,10 +77,14 @@ function SegmentSizes({
                 style={{ width: `${Math.max(1, (100 * size) / total)}%` }}
               />
             </div>
-            <p className="mt-1 text-xs text-slate-500">{readings[index]}</p>
           </li>
         ))}
       </ul>
+      <p className="mt-4 text-xs text-slate-500">
+        Segmen terbesar: {formatInt(largest)} pelanggan ({formatPercent((100 * largest) / total)})
+        · segmen terkecil: {formatInt(smallest)} pelanggan (
+        {formatPercent((100 * smallest) / total)}).
+      </p>
     </Panel>
   )
 }
@@ -402,7 +400,13 @@ function SegmentMatrix3D({
       : 'Setiap sumbu adalah satu fitur RFM. Posisi = centroid segmen; ukuran gelembung = proporsi pelanggan. Seret untuk memutar; Recency yang lebih kecil berarti pelanggan lebih baru.'
 
   return (
-    <Panel title={`Matriks segmen ${model} · 3D`}>
+    <Panel
+      title={
+        model === 'RFM'
+          ? 'Peta distribusi klaster 3D (R, F, M)'
+          : 'Peta distribusi klaster 3D (L, R, F, M)'
+      }
+    >
       <p className="mb-3 text-sm leading-6 text-slate-500">{description}</p>
 
       {model === 'LRFM' && (
@@ -610,15 +614,28 @@ function SegmentHeatmap({
   features: readonly FeatureMeta[]
 }) {
   const scores = favourabilityScores(centroids, features)
+  const readings = clusterReadings(centroids, features)
 
   return (
-    <Panel title={`Heatmap segmen ${model}`}>
+    <Panel title={`Profil karakteristik tiap klaster (Rata-rata ${model})`}>
       <p className="mb-3 text-sm text-slate-500">
         Sel menunjukkan rata-rata segmen pada skala asli. Warna adalah posisi relatif terhadap
         segmen lain: <span className="font-medium text-blue-800">biru = menguntungkan</span>,{' '}
         <span className="font-medium text-rose-800">merah = tidak menguntungkan</span>. Recency
         dibalik karena semakin sedikit hari sejak pembelian terakhir semakin baik.
       </p>
+
+      <ul className="mb-4 grid gap-2 sm:grid-cols-2">
+        {readings.map((reading, clusterIndex) => (
+          <li
+            className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+            key={`reading-${clusterIndex}`}
+          >
+            <span className="font-semibold text-slate-900">Cluster {clusterIndex + 1}:</span>{' '}
+            {reading}
+          </li>
+        ))}
+      </ul>
 
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
@@ -684,23 +701,17 @@ export function SegmentDashboard({
       ? details.cluster_sizes
       : countLabels(details.labels ?? [], centroids.length)
   const total = sizes.reduce((sum, size) => sum + size, 0) || 1
-  const readings = clusterReadings(centroids, features)
-  const largest = Math.max(...sizes)
-  const smallest = Math.min(...sizes)
 
   return (
     <div className="space-y-5">
-      <Panel title={`Langkah 4 · Interpretasi segmen · ${model}`}>
+      <Panel title="Ringkasan hasil segmentasi">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <MiniMetric label="Pelanggan yang dikelompokkan" value={formatInt(total)} />
-          <MiniMetric label="Segmen (k)" value={formatInt(centroids.length)} />
+          <MiniMetric label="Metode terpilih" value={model} />
+          <MiniMetric label="Jumlah klaster terpilih" value={formatInt(details.optimal_k)} />
+          <MiniMetric label="Total nasabah terklaster" value={formatInt(total)} />
           <MiniMetric
-            label="Segmen terbesar"
-            value={`${formatInt(largest)} · ${formatPercent((100 * largest) / total)}`}
-          />
-          <MiniMetric
-            label="Segmen terkecil"
-            value={`${formatInt(smallest)} · ${formatPercent((100 * smallest) / total)}`}
+            label="Skor kualitas klaster (Silhouette)"
+            value={formatNumber(details.silhouette_score, 4)}
           />
         </div>
 
@@ -714,7 +725,7 @@ export function SegmentDashboard({
       </Panel>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <SegmentSizes model={model} readings={readings} sizes={sizes} />
+        <SegmentSizes sizes={sizes} />
         <SegmentMatrix3D
           centroids={centroids}
           features={features}

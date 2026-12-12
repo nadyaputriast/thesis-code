@@ -82,6 +82,19 @@ class Settings:
         self.SILHOUETTE_SAMPLE_SIZE: int = int(
             os.getenv("SILHOUETTE_SAMPLE_SIZE", "10000")
         )
+        # Asynchronous run bookkeeping. These are operational limits, not
+        # clustering parameters: they never change the computed result.
+        # Two workers stop one slow session from blocking every other user;
+        # raise this only when the host has CPU headroom, since each run can
+        # also parallelise RFM and LRFM internally.
+        self.CLUSTERING_JOB_WORKERS: int = max(
+            1, int(os.getenv("CLUSTERING_JOB_WORKERS", "2"))
+        )
+        # How long a finished job (and its result) stays pollable so the
+        # browser can collect a late response.
+        self.CLUSTERING_JOB_RETENTION_MINUTES: int = max(
+            1, int(os.getenv("CLUSTERING_JOB_RETENTION_MINUTES", "60"))
+        )
 
         # -- Transaction selection ---------------------------------------
         # Default values kept by the transaction-type filter when the client

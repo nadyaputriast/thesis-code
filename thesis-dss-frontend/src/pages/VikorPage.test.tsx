@@ -452,7 +452,7 @@ describe('VikorPage scenario explorer', () => {
     const fetchMock = installFetch()
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Jelajahi skenario v dan β' })
+    await screen.findByRole('heading', { name: /Simulasi skenario keputusan/ })
     fireEvent.change(screen.getByLabelText(/^v \(bobot mayoritas\)/), { target: { value: '0.8' } })
 
     expect(
@@ -470,7 +470,7 @@ describe('VikorPage scenario explorer', () => {
     installFetch()
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Jelajahi skenario v dan β' })
+    await screen.findByRole('heading', { name: /Simulasi skenario keputusan/ })
     const v = screen.getByLabelText(/^v \(bobot mayoritas\)/)
 
     fireEvent.change(v, { target: { value: '0.8' } })
@@ -486,7 +486,7 @@ describe('VikorPage scenario explorer', () => {
     })
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Jelajahi skenario v dan β' })
+    await screen.findByRole('heading', { name: /Simulasi skenario keputusan/ })
     const beta = screen.getByLabelText(/^β \(komponen cluster\)/)
 
     fireEvent.change(beta, { target: { value: '0.5' } })
@@ -502,7 +502,7 @@ describe('VikorPage scenario explorer', () => {
     })
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Jelajahi skenario v dan β' })
+    await screen.findByRole('heading', { name: /Simulasi skenario keputusan/ })
     fireEvent.change(screen.getByLabelText(/^β \(komponen cluster\)/), { target: { value: '0.5' } })
 
     expect(
@@ -518,7 +518,7 @@ describe('VikorPage scenario explorer', () => {
     })
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Jelajahi skenario v dan β' })
+    await screen.findByRole('heading', { name: /Simulasi skenario keputusan/ })
     fireEvent.change(screen.getByLabelText(/^v \(bobot mayoritas\)/), { target: { value: '0.8' } })
 
     expect(await screen.findByRole('heading', { name: 'Sesi berakhir' })).toBeInTheDocument()
@@ -531,7 +531,7 @@ describe('VikorPage scenario explorer', () => {
     installFetch({ scenario: () => response() })
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Jelajahi skenario v dan β' })
+    await screen.findByRole('heading', { name: /Simulasi skenario keputusan/ })
     const v = screen.getByLabelText(/^v \(bobot mayoritas\)/)
 
     fireEvent.change(v, { target: { value: '0.8' } })

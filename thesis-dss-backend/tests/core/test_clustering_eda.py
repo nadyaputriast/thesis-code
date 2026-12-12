@@ -72,7 +72,7 @@ def test_feature_detail_serializer_keeps_feature_correlation():
     builds the cached payload with this function, and a drop would make the
     Data profile show "unavailable" on every fresh run.
     """
-    from app.api.routes_clustering import _feature_detail_to_json
+    from app.services.clustering_job_service import _feature_detail_to_json
 
     correlation = {
         "features": ["Recency", "Frequency"],

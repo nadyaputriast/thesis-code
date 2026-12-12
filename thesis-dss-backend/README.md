@@ -141,7 +141,9 @@ valid Bearer token. Pipeline routes use the `session_id` returned by upload.
 | `GET` | `/api/company/me` | Get the user's company and members |
 | `POST` | `/api/upload/preview` | Read CSV/Excel headers and sample rows before choosing mappings |
 | `POST` | `/api/upload` | Upload mapped CSV/Excel data and create an analysis session |
-| `POST` | `/api/clustering/compare` | Compare RFM/LRFM results, including elbow curves and a small anonymous feature sample |
+| `POST` | `/api/clustering/compare` | Start the RFM/LRFM comparison and return a `job_id` immediately |
+| `GET` | `/api/clustering/active` | Resolve the pending/running job for a session (used by new tabs) |
+| `GET` | `/api/clustering/status/{job_id}` | Poll the job; returns progress, then the full result once completed |
 | `GET` | `/api/clustering/result` | Retrieve cached clustering output |
 | `POST` | `/api/fahp/calculate` | Calculate FAHP weights from a flat comparison request |
 | `POST` | `/api/fahp/calculate-hierarchy` | Calculate weights from the default or a supplied hierarchy |
@@ -176,8 +178,19 @@ curl -X POST "http://localhost:8000/api/upload" \
 Use the returned `session_id` for each following step:
 
 ```bash
+# Returns a job handle immediately, e.g. {"job_id": "...", "status": "running"}.
 curl -X POST "http://localhost:8000/api/clustering/compare?session_id=$SESSION_ID" \
   -H "Authorization: Bearer $TOKEN"
+
+# Poll until status is "completed"; the full legacy payload is then under "result".
+curl "http://localhost:8000/api/clustering/status/$JOB_ID?session_id=$SESSION_ID" \
+  -H "Authorization: Bearer $TOKEN"
+
+# A browser tab that lost the job id can recover the running job for the session.
+# Returns 404 with code "no_active_job" when nothing is running.
+curl "http://localhost:8000/api/clustering/active?session_id=$SESSION_ID" \
+  -H "Authorization: Bearer $TOKEN"
+
 curl -X POST "http://localhost:8000/api/fahp/calculate-hierarchy?session_id=$SESSION_ID" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
@@ -206,9 +219,11 @@ curl -o results.xlsx "http://localhost:8000/api/export/excel?session_id=$SESSION
   not save raw transaction rows or customer IDs.
 - SQLite also stores account and company records needed for authentication,
   company membership, and history ownership.
-- The session store is process-local. Running multiple backend workers or
-  instances without shared session storage can cause later requests to reach
-  a process that does not have the session.
+- The session store and the clustering job registry are process-local.
+  Running multiple backend workers or instances without shared storage can
+  cause later requests to reach a process that does not have the session or
+  job. Keep clustering workers on a single instance, or move both stores to
+  a shared backend (for example Redis) before scaling out.
 
 These measures do not make the application suitable for real customer data
 by themselves. Use only appropriately authorized data and configure

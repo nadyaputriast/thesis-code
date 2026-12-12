@@ -1,6 +1,6 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -22,6 +22,10 @@ CLUSTERING_RANDOM_STATE = 42
 IQR_FACTOR = 1.5
 SKEWNESS_THRESHOLD = 1.0
 MIN_CUSTOMERS = 10
+
+# Optional observer for the async job runner. It only reports stage
+# boundaries; it never influences what is computed.
+ProgressCallback = Callable[[str, int, str], None]
 
 _EXPM1_SAFE_LIMIT = 700.0
 
@@ -305,6 +309,7 @@ class ClusteringService:
         date_format: Optional[str] = None,
         transaction_type_field: Optional[str] = None,
         transaction_type_values: Optional[List[str]] = None,
+        progress: Optional[ProgressCallback] = None,
     ) -> dict:
         """
         Orchestrate the preprocessing pipeline and the RFM vs LRFM contest.
@@ -333,6 +338,9 @@ class ClusteringService:
 
         if not records:
             raise ValueError("The uploaded file contains no transaction rows.")
+
+        if progress is not None:
+            progress("selection", 5, "Memfilter tipe transaksi…")
 
         # ---------------- 0. TRANSACTION SELECTION -----------------------
         # Must run before deduplication/validation: the notebook filters the
@@ -365,6 +373,9 @@ class ClusteringService:
                 )
 
         timings["selection_ms"] = _ms(stage_start)
+
+        if progress is not None:
+            progress("cleaning", 15, "Membersihkan data transaksi…")
 
         # ---------------- 1. DATA CLEANING -------------------------------
         stage_start = time.perf_counter()
@@ -429,6 +440,9 @@ class ClusteringService:
                 "duplicate. Check the file and the column mapping."
             )
 
+        if progress is not None:
+            progress("reduction", 35, "Mengekstraksi fitur RFM dan LRFM…")
+
         # ---------------- 2. DATA REDUCTION ------------------------------
         stage_start = time.perf_counter()
         feature_stats: Dict[str, Any] = {}
@@ -459,10 +473,20 @@ class ClusteringService:
             for i in range(min(10, customer_count))
         ]
 
+        if progress is not None:
+            progress(
+                "clustering",
+                60,
+                "Menjalankan K-Means++ dan mengevaluasi jumlah cluster (k)…",
+            )
+
         # ---------------- 3. TRANSFORMATION + MODELLING ------------------
         stage_start = time.perf_counter()
         rfm_metrics, lrfm_metrics = ClusteringService._evaluate_both_models(X_rfm, X_lrfm)
         timings["clustering_ms"] = _ms(stage_start)
+
+        if progress is not None:
+            progress("finalizing", 92, "Menyusun hasil dan profil segmen…")
 
         # Tie-break in favor of RFM (Occam's razor): a tie means the extra
         # Length dimension adds no discriminative power. Each model's score is

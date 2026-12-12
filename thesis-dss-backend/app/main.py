@@ -15,8 +15,10 @@ from fastapi.responses import JSONResponse
 
 from app.api.errors import ApiError, api_error_handler
 from app.config import settings
+from app.db.clustering_job_store import clustering_job_store
 from app.db.session_store import SessionNotFoundError, session_store
 from app.db.staging_store import staging_store
+from app.services.clustering_job_service import shutdown_clustering_jobs
 
 from app.api import routes_upload
 from app.api import routes_fahp
@@ -46,10 +48,11 @@ async def _periodic_session_cleanup(interval_seconds: int = 300):
         await asyncio.sleep(interval_seconds)
         purged = session_store.cleanup_expired()
         staged = staging_store.cleanup_expired()
-        if purged or staged:
+        jobs = clustering_job_store.cleanup_expired()
+        if purged or staged or jobs:
             print(
-                f"[session_store] Purged {purged} expired sessions and "
-                f"{staged} staged uploads."
+                f"[session_store] Purged {purged} expired sessions, "
+                f"{staged} staged uploads and {jobs} finished clustering jobs."
             )
 
 
@@ -58,8 +61,11 @@ async def lifespan(app: FastAPI):
     init_analysis_db()   # must run first: users.company_id references companies
     init_user_db()
     cleanup_task = asyncio.create_task(_periodic_session_cleanup())
-    yield
-    cleanup_task.cancel()
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        shutdown_clustering_jobs()
 
 
 app = FastAPI(

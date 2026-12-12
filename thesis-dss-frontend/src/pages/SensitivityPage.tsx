@@ -76,11 +76,12 @@ async function loadOptional<T>(url: string): Promise<T | null> {
   }
 }
 
-function Metric({ label, value }: { label: string; value: string | number }) {
+function Metric({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 text-lg font-semibold text-slate-900">{value}</p>
+      {hint && <p className="mt-1 text-xs leading-5 text-slate-500">{hint}</p>}
     </div>
   )
 }
@@ -318,16 +319,41 @@ function SensitivityWorkspace({
 
           {report && reportStatus === 'ready' && (
             <>
+              <Panel title="Apa arti persentase stabilitas?">
+                <p className="text-sm leading-6 text-slate-600">
+                  Sapuan ini menguji 121 kombinasi parameter (11 nilai v × 11 nilai β). Persentase
+                  stabilitas adalah bagian skenario yang tetap memilih strategi yang sama di
+                  peringkat pertama: <strong className="text-slate-900">100%</strong> berarti
+                  rekomendasi tidak berubah di semua skenario, sedangkan{' '}
+                  <strong className="text-slate-900">50%</strong> berarti rekomendasi berganti di
+                  separuh skenario. Angka ini dihitung dari posisi #1, bukan dari rumus korelasi
+                  peringkat, sehingga dapat dibaca langsung sebagai tingkat keyakinan rekomendasi.
+                </p>
+              </Panel>
+
               <div className="grid gap-3 sm:grid-cols-3">
                 <Metric
+                  hint="Pembanding awal v dan β untuk seluruh sapuan."
                   label="Titik referensi"
                   value={`v ${format(report.baseline_v, 1)} · β ${format(report.baseline_beta, 1)}`}
                 />
-                <Metric label="#1 tetap" value={formatPercent(report.trs_full_percent)} />
-                <Metric label="#1 tetap (unik)" value={formatPercent(report.trs_unique_percent)} />
+                <Metric
+                  hint="Bagian skenario yang mempertahankan strategi #1."
+                  label="#1 tetap"
+                  value={formatPercent(report.trs_full_percent)}
+                />
+                <Metric
+                  hint="Sama, dengan skenario duplikat dihitung sekali."
+                  label="#1 tetap (unik)"
+                  value={formatPercent(report.trs_unique_percent)}
+                />
               </div>
 
               <Panel title={`Kapan #1 berubah? · cluster ${selectedCluster + 1}`}>
+                <p className="mb-4 text-sm leading-6 text-slate-600">
+                  Persentase skenario yang mempertahankan strategi utama di peringkat pertama
+                  dibanding strategi alternatif lainnya.
+                </p>
                 {baselineCell ? (
                   <>
                     <p className="text-sm leading-6 text-slate-600">
@@ -415,6 +441,11 @@ function SensitivityWorkspace({
                   <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3">
                     <p className="text-sm font-semibold text-slate-900">Cara membaca heatmap</p>
                     <ul className="mt-2 space-y-1.5 text-sm leading-6 text-slate-700">
+                      <li>
+                        Untuk keputusan bisnis, perhatikan dua hal saja: warna sel menunjukkan
+                        seberapa mirip urutan strategi dengan rekomendasi awal, dan tanda{' '}
+                        <strong>×</strong> menunjukkan strategi peringkat pertama berganti.
+                      </li>
                       <li>
                         Setiap sel adalah satu kombinasi parameter <strong>(v, β)</strong>.
                         Baris adalah β dan kolom adalah v; keduanya disapu dari 0,0 sampai 1,0.
@@ -625,8 +656,8 @@ export default function SensitivityPage() {
   return (
     <>
       <PageHeading
-        title="Analisis sensitivitas"
-        description="Lihat di mana peringkat VIKOR bertahan pada 121 skenario (v, β) dan di mana peringkat itu berubah."
+        title="Uji stabilitas rekomendasi (Analisis sensitivitas)"
+        description="Menguji seberapa konsisten rekomendasi strategi utama bertahan di posisi #1 pada 121 kombinasi skenario parameter."
       />
 
       {sessionId ? (

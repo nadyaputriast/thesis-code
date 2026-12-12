@@ -10,6 +10,7 @@ import {
   getCurrentSessionId,
   resetPipelineProgress,
   updatePipelineStep,
+  type FahpConsistencyLevel,
   type FahpResult,
   type SessionInfo,
 } from '@/lib/api'
@@ -435,6 +436,24 @@ function ConsistencyBadge({ cr }: { cr: number }) {
         ? <CheckCircle2 aria-hidden="true" className="size-3.5" />
         : <AlertTriangle aria-hidden="true" className="size-3.5" />}
       CR {format(cr)}
+    </span>
+  )
+}
+
+function OverallConsistencyBadge({ levels }: { levels: FahpConsistencyLevel[] }) {
+  const ok = levels.every((level) => level.CR <= CR_THRESHOLD)
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+        ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
+      }`}
+    >
+      {ok
+        ? <CheckCircle2 aria-hidden="true" className="size-3.5" />
+        : <AlertTriangle aria-hidden="true" className="size-3.5" />}
+      {ok
+        ? 'Konsistensi penilaian valid (CR < 0,10)'
+        : 'Perlu penyesuaian: terdapat perbandingan dengan CR ≥ 0,10'}
     </span>
   )
 }
@@ -1271,7 +1290,14 @@ function FahpWorkspace({
                 )}
               </div>
 
-              <Panel title="Bobot global kriteria daun">
+              <Panel title="Prioritas bobot kriteria global">
+                <p className="mb-3 text-sm text-slate-600">
+                  Urutan bobot akhir seluruh sub-kriteria yang akan digunakan secara otomatis
+                  pada tahap pemeringkatan VIKOR.
+                </p>
+                <div className="mb-4">
+                  <OverallConsistencyBadge levels={Object.values(consistencyLog)} />
+                </div>
                 <DataTable
                   headers={['Peringkat', 'Kriteria', 'Bobot', 'Proporsi']}
                   rows={rankedWeights.map((entry, index) => [
@@ -1300,47 +1326,54 @@ function FahpWorkspace({
               </Panel>
 
               <CollapsiblePanel
-                description="Hanya untuk pemeriksaan teknis. Urutan ini tidak perlu diubah untuk hierarki default."
-                title="Detail teknis: urutan vektor bobot"
+                description="Hanya untuk pemeriksaan teknis. Isi bagian ini tidak perlu diubah untuk hierarki default."
+                title="Detail kalkulasi FAHP & uji konsistensi (Lambda maks, CI, CR)"
               >
-                <p className="text-sm leading-6 text-slate-600">
-                  VIKOR membaca bobot dalam urutan berikut. Posisi 1 adalah kolom pertama
-                  matriks keputusan. Untuk hierarki default, urutan ini sudah cocok dengan
-                  delapan kolom VIKOR; hierarki kustom harus diselaraskan sendiri.
-                </p>
-                <DataTable
-                  headers={['Posisi', 'Kriteria']}
-                  rows={result.criteria_labels.map((label, index) => [
-                    index + 1,
-                    criterionLabel(label),
-                  ])}
-                />
-              </CollapsiblePanel>
+                <section>
+                  <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                    Konsistensi per tingkat
+                  </h3>
+                  <DataTable
+                    headers={['Tingkat', 'n', 'CR', 'Status', 'Iterasi', 'J akhir']}
+                    rows={Object.entries(consistencyLog).map(([level, log]) => [
+                      levelTitle(level),
+                      log.n,
+                      <span
+                        className={log.CR <= CR_THRESHOLD ? 'font-mono text-emerald-700' : 'font-mono text-red-700'}
+                        key={`cr-${level}`}
+                      >
+                        {format(log.CR)}
+                      </span>,
+                      log.is_consistent ? 'Konsisten' : 'Tidak konsisten',
+                      log.n_iterations,
+                      <span className="font-mono" key={`j-${level}`}>{format(log.J_final, 6)}</span>,
+                    ])}
+                  />
+                </section>
 
-              <Panel title="Konsistensi per tingkat">
-                <DataTable
-                  headers={['Tingkat', 'n', 'CR', 'Status', 'Iterasi', 'J akhir']}
-                  rows={Object.entries(consistencyLog).map(([level, log]) => [
-                    levelTitle(level),
-                    log.n,
-                    <span
-                      className={log.CR <= CR_THRESHOLD ? 'font-mono text-emerald-700' : 'font-mono text-red-700'}
-                      key={`cr-${level}`}
-                    >
-                      {format(log.CR)}
-                    </span>,
-                    log.is_consistent ? 'Konsisten' : 'Tidak konsisten',
-                    log.n_iterations,
-                    <span className="font-mono" key={`j-${level}`}>{format(log.J_final, 6)}</span>,
-                  ])}
-                />
-              </Panel>
+                <section>
+                  <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                    Detail kalkulasi vektor bobot
+                  </h3>
+                  <p className="mb-2 text-sm leading-6 text-slate-600">
+                    VIKOR membaca bobot dalam urutan berikut. Posisi 1 adalah kolom pertama
+                    matriks keputusan. Untuk hierarki default, urutan ini sudah cocok dengan
+                    delapan kolom VIKOR; hierarki kustom harus diselaraskan sendiri.
+                  </p>
+                  <DataTable
+                    headers={['Posisi', 'Kriteria']}
+                    rows={result.criteria_labels.map((label, index) => [
+                      index + 1,
+                      criterionLabel(label),
+                    ])}
+                  />
+                </section>
 
-              <CollapsiblePanel
-                description="wL/wM/wU adalah batas fuzzy, CoA adalah (wL + wM + wU) / 3, dan Ternormalisasi membagi CoA dengan jumlah pada tingkat itu. Urutan input adalah posisi di matriks; Peringkat diurutkan berdasarkan bobot."
-                title="Bobot lokal per tingkat"
-              >
-                <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-700">
+                <section>
+                  <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                    Bobot lokal per tingkat
+                  </h3>
+                  <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-700">
                   <p>
                     Setiap baris adalah satu kriteria pada tingkat ini. <strong>wL</strong>,{' '}
                     <strong>wM</strong>, dan <strong>wU</strong> adalah batas bawah, tengah, dan
@@ -1362,28 +1395,29 @@ function FahpWorkspace({
                   </p>
                 </div>
 
-                <div className="space-y-5">
-                  {Object.entries(consistencyLog).map(([level, log]) => (
-                    <div key={level}>
-                      <h3 className="mb-2 text-sm font-semibold text-slate-900">
-                        {levelTitle(level)}
-                      </h3>
-                      <DataTable
-                        headers={['Peringkat', 'Urutan input', 'Kriteria', 'wL', 'wM', 'wU', 'CoA', 'Ternormalisasi']}
-                        rows={log.weights.map((weight) => [
-                          weight.rank,
-                          weight.criteria_index + 1,
-                          criterionLabel(weight.label),
-                          <span className="font-mono" key={`l-${level}-${weight.label}`}>{format(weight.wL)}</span>,
-                          <span className="font-mono" key={`m-${level}-${weight.label}`}>{format(weight.wM)}</span>,
-                          <span className="font-mono" key={`u-${level}-${weight.label}`}>{format(weight.wU)}</span>,
-                          <span className="font-mono" key={`c-${level}-${weight.label}`}>{format(weight.crisp)}</span>,
-                          <span className="font-mono" key={`n-${level}-${weight.label}`}>{format(weight.normalized)}</span>,
-                        ])}
-                      />
-                    </div>
-                  ))}
-                </div>
+                  <div className="mt-4 space-y-5">
+                    {Object.entries(consistencyLog).map(([level, log]) => (
+                      <div key={level}>
+                        <h4 className="mb-2 text-sm font-semibold text-slate-900">
+                          {levelTitle(level)}
+                        </h4>
+                        <DataTable
+                          headers={['Peringkat', 'Urutan input', 'Kriteria', 'wL', 'wM', 'wU', 'CoA', 'Ternormalisasi']}
+                          rows={log.weights.map((weight) => [
+                            weight.rank,
+                            weight.criteria_index + 1,
+                            criterionLabel(weight.label),
+                            <span className="font-mono" key={`l-${level}-${weight.label}`}>{format(weight.wL)}</span>,
+                            <span className="font-mono" key={`m-${level}-${weight.label}`}>{format(weight.wM)}</span>,
+                            <span className="font-mono" key={`u-${level}-${weight.label}`}>{format(weight.wU)}</span>,
+                            <span className="font-mono" key={`c-${level}-${weight.label}`}>{format(weight.crisp)}</span>,
+                            <span className="font-mono" key={`n-${level}-${weight.label}`}>{format(weight.normalized)}</span>,
+                          ])}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </section>
               </CollapsiblePanel>
 
               <Panel title="Langkah berikutnya">
@@ -1463,8 +1497,8 @@ export default function FahpPage() {
   return (
     <>
       <PageHeading
-        title="Pembobotan FAHP"
-        description="Bandingkan kriteria secara berpasangan, periksa konsistensi, lalu turunkan bobot kriteria daun. Delapan daun pada hierarki default adalah yang diharapkan matriks keputusan VIKOR."
+        title="Pembobotan kriteria (FAHP)"
+        description="Tentukan tingkat kepentingan antar kriteria bisnis untuk menyesuaikan prioritas pemilihan strategi pemasaran."
       />
 
       {sessionId ? (

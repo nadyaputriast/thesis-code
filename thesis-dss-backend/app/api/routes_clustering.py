@@ -3,8 +3,16 @@ from fastapi import APIRouter, Depends, Query
 from app.api.errors import ApiError, assert_session_access
 from app.db.session_store import session_store
 from app.dependencies.auth import get_current_user
-from app.schemas.clustering_schema import ClusteringResponse
-from app.services.clustering_service import ClusteringService
+from app.schemas.clustering_schema import (
+    ClusteringJobStartResponse,
+    ClusteringJobStatusResponse,
+    ClusteringResponse,
+)
+from app.services.clustering_job_service import (
+    get_active_clustering_job,
+    get_clustering_job,
+    start_clustering_job,
+)
 
 router = APIRouter(
     prefix="/api/clustering",
@@ -12,64 +20,22 @@ router = APIRouter(
 )
 
 
-def _feature_detail_to_json(detail: dict) -> dict:
-    """
-    ClusteringService returns numpy arrays. Pydantic/FastAPI cannot serialize
-    those, and the failure happens at RESPONSE time -- after the whole
-    pipeline has already run. Convert explicitly here.
-    """
-    sample_size = detail.get("silhouette_sample_size")
-    return {
-        "optimal_k": int(detail["optimal_k"]),
-        "elbow_k": int(detail.get("elbow_k", detail["optimal_k"])),
-        "k_best_silhouette": int(detail.get("k_best_silhouette", detail["optimal_k"])),
-        "k_selection_rule": str(detail.get("k_selection_rule", "elbow")),
-        "silhouette_score": float(detail["silhouette_score"]),
-        "silhouette_sampled": bool(detail.get("silhouette_sampled", False)),
-        "silhouette_sample_size": int(sample_size) if sample_size is not None else None,
-        "silhouette_curve": [
-            {
-                "k": int(point["k"]),
-                "silhouette": float(point["silhouette"]),
-                "sampled": bool(point.get("sampled", False)),
-            }
-            for point in detail.get("silhouette_curve", [])
-        ],
-        "wcss": float(detail["wcss"]),
-        "centroids_raw": detail["centroids_raw"].tolist(),
-        "labels": detail["labels"].tolist(),
-        "cluster_sizes": [int(n) for n in detail.get("cluster_sizes", [])],
-        "data_min": detail["data_min"].tolist(),
-        "data_max": detail["data_max"].tolist(),
-        "k_range": {
-            "min": int(detail["k_range"]["min"]),
-            "max": int(detail["k_range"]["max"]),
-        },
-        "elbow_curve": [
-            {"k": int(point["k"]), "wcss": float(point["wcss"])}
-            for point in detail["elbow_curve"]
-        ],
-        "preprocessing_trace": detail["preprocessing_trace"],
-        # _correlation_matrix() already returns plain Python floats/None, so
-        # this is JSON-serializable. Dropping it here would silently remove
-        # the Data profile correlation on every fresh run.
-        "feature_correlation": detail.get("feature_correlation"),
-    }
-
-
-@router.post("/compare", response_model=ClusteringResponse)
+@router.post("/compare", response_model=ClusteringJobStartResponse)
 def compare_clustering(
     session_id: str = Query(..., description="Session ID returned by /api/upload."),
     user=Depends(get_current_user),
 ):
     """
-    Run the RFM vs LRFM K-Means++ comparison on the raw records stored by
-    /api/upload, and cache the winner's centroids/labels in the session for
-    /api/vikor/calculate.
+    Start the RFM vs LRFM K-Means++ comparison and return immediately.
 
-    Stages executed here: cleaning -> reduction -> transformation ->
-    clustering. Data integration is not applicable (single input source)
-    and is reported as such in `preprocessing.stages`.
+    The preprocessing, RFM/LRFM extraction, k sweep and K-Means++ run in a
+    background worker thread. The response is a job handle, not the result:
+    poll GET /api/clustering/status/{job_id} until `status` is "completed"
+    (then the full legacy payload is in `result`) or "failed" (then `error`
+    explains why).
+
+    This split exists because Cloudflare cuts synchronous origin requests at
+    ~100 seconds with a 524, and this pipeline can take longer than that.
     """
     assert_session_access(session_id, user)
 
@@ -86,38 +52,70 @@ def compare_clustering(
             ),
         )
 
-    try:
-        result = ClusteringService.execute_pipeline(
-            records=raw_records,
-            customer_id_field=field_mapping["customer_id_field"],
-            date_field=field_mapping["date_field"],
-            amount_field=field_mapping["amount_field"],
-            transaction_id_field=field_mapping.get("transaction_id_field"),
-            date_format=field_mapping.get("date_format"),
-            transaction_type_field=field_mapping.get("transaction_type_field"),
-            transaction_type_values=field_mapping.get("transaction_type_values"),
+    return start_clustering_job(
+        session_id=session_id,
+        company_id=user["company_id"],
+        raw_records=raw_records,
+        field_mapping=field_mapping,
+    )
+
+
+@router.get("/active", response_model=ClusteringJobStatusResponse)
+def get_active_clustering_job_status(
+    session_id: str = Query(..., description="Session ID returned by /api/upload."),
+    user=Depends(get_current_user),
+):
+    """
+    Return the pending/running job for this session, if any.
+
+    A browser tab can attach to a run started in another tab without knowing
+    the job id first. The id remains the polling handle; this endpoint only
+    resolves it from the authenticated session.
+    """
+    assert_session_access(session_id, user)
+
+    snapshot = get_active_clustering_job(
+        session_id=session_id,
+        company_id=user["company_id"],
+    )
+    if snapshot is None:
+        raise ApiError(
+            status_code=404,
+            code="no_active_job",
+            message=(
+                "No clustering job is currently running for this session. "
+                "Start the comparison first."
+            ),
         )
-    except ValueError as e:
-        # Structural input problems the user can act on: too few customers,
-        # nothing left after cleaning, unmappable dates, etc.
-        raise ApiError(status_code=400, code="invalid_data", message=str(e)) from e
 
-    response_payload = {
-        "status": "success",
-        "cleaning_report": result["cleaning_report"],
-        "winning_model": result["winning_model"],
-        "winning_k": result["winning_k"],
-        "winning_silhouette_score": result["winning_silhouette_score"],
-        "centroids_raw": result["centroids_raw"].tolist(),
-        "data_min": result["data_min"].tolist(),
-        "data_max": result["data_max"].tolist(),
-        "preprocessing": result["preprocessing"],
-        "rfm_details": _feature_detail_to_json(result["rfm_details"]),
-        "lrfm_details": _feature_detail_to_json(result["lrfm_details"]),
-    }
+    return snapshot
 
-    session_store.set(session_id, "clustering_result", response_payload)
-    return response_payload
+
+@router.get("/status/{job_id}", response_model=ClusteringJobStatusResponse)
+def get_clustering_job_status(
+    job_id: str,
+    session_id: str = Query(..., description="Session ID returned by /api/upload."),
+    user=Depends(get_current_user),
+):
+    """Return the current job state, and the full result once completed."""
+    assert_session_access(session_id, user)
+
+    snapshot = get_clustering_job(
+        job_id,
+        session_id=session_id,
+        company_id=user["company_id"],
+    )
+    if snapshot is None:
+        raise ApiError(
+            status_code=404,
+            code="job_not_found",
+            message=(
+                f"Clustering job '{job_id}' was not found for this session. "
+                f"It may have expired; start the comparison again."
+            ),
+        )
+
+    return snapshot
 
 
 @router.get("/result", response_model=ClusteringResponse)

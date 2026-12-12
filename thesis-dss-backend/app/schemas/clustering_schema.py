@@ -246,10 +246,11 @@ class PreprocessingSummary(BaseModel):
 
 class ClusteringResponse(BaseModel):
     """
-    Returned by POST /api/clustering/compare and GET /api/clustering/result.
+    The completed clustering payload.
 
-    Field names here must match the keys returned by
-    ClusteringService.execute_pipeline() exactly.
+    Returned under ``result`` by GET /api/clustering/status/{job_id}, and
+    directly by GET /api/clustering/result. Field names must match the keys
+    returned by ClusteringService.execute_pipeline() exactly.
     """
     status: str = Field(default="success")
     cleaning_report: CleaningReport = Field(..., description="Row-drop counts from pre-clustering data cleaning.")
@@ -272,3 +273,35 @@ class ClusteringResponse(BaseModel):
     preprocessing: PreprocessingSummary
     rfm_details: FeatureSetDetail
     lrfm_details: FeatureSetDetail
+
+
+class ClusteringJobStartResponse(BaseModel):
+    """Immediate response from POST /api/clustering/compare.
+
+    The run itself continues in a worker thread; `job_id` is the handle the
+    browser polls through GET /api/clustering/status/{job_id}.
+    """
+
+    job_id: str
+    session_id: str
+    status: str = Field(
+        ..., description="'pending' or 'running' when the job was accepted."
+    )
+    step: str = Field(..., description="Current pipeline stage identifier.")
+    progress_percent: int = Field(..., ge=0, le=100)
+    message: str
+    created_at: float
+    updated_at: float
+
+
+class ClusteringJobStatusResponse(ClusteringJobStartResponse):
+    """Polled status. `result` is present only once status is 'completed'."""
+
+    error: Optional[str] = Field(
+        default=None, description="Human-readable failure reason when status is 'failed'."
+    )
+    result: Optional[ClusteringResponse] = Field(
+        default=None,
+        description="The exact legacy clustering payload, returned once complete.",
+    )
+    finished_at: Optional[float] = None

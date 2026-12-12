@@ -371,6 +371,59 @@ export type ClusteringResult = {
   lrfm_details: FeatureSetDetail
 }
 
+export type ClusteringJobState = 'pending' | 'running' | 'completed' | 'failed'
+
+/** Immediate response from POST /api/clustering/compare. */
+export type ClusteringJobStart = {
+  job_id: string
+  session_id: string
+  status: ClusteringJobState
+  /** queued | selection | cleaning | reduction | clustering | finalizing | completed | failed */
+  step: string
+  progress_percent: number
+  message: string
+  created_at: number
+  updated_at: number
+}
+
+/** Polled response from GET /api/clustering/status/{job_id}. */
+export type ClusteringJobStatus = ClusteringJobStart & {
+  error: string | null
+  result: ClusteringResult | null
+  finished_at: number | null
+}
+
+/**
+ * Start clustering in the background. The backend returns a job handle in
+ * well under Cloudflare's 524 threshold; the caller must poll the status
+ * endpoint until the job reaches a terminal state.
+ */
+export function startClusteringJob(sessionId: string): Promise<ClusteringJobStart> {
+  return apiRequest<ClusteringJobStart>(
+    `/api/clustering/compare?session_id=${encodeURIComponent(sessionId)}`,
+    { method: 'POST' },
+  )
+}
+
+export function fetchClusteringJobStatus(
+  sessionId: string,
+  jobId: string,
+): Promise<ClusteringJobStatus> {
+  return apiRequest<ClusteringJobStatus>(
+    `/api/clustering/status/${encodeURIComponent(jobId)}?session_id=${encodeURIComponent(sessionId)}`,
+  )
+}
+
+/**
+ * Resolve the pending/running job for a session without knowing its id.
+ * Used when a new tab has no sessionStorage handle for the run.
+ */
+export function fetchActiveClusteringJob(sessionId: string): Promise<ClusteringJobStatus> {
+  return apiRequest<ClusteringJobStatus>(
+    `/api/clustering/active?session_id=${encodeURIComponent(sessionId)}`,
+  )
+}
+
 export type FahpWeight = {
   rank: number
   label: string
