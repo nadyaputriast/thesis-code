@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LoaderCircle } from 'lucide-react'
+import { ArrowRight, LoaderCircle } from 'lucide-react'
 import {
   Bar,
   CartesianGrid,
@@ -36,9 +36,11 @@ import {
   CollapsiblePanel,
   DataTable,
   ErrorNotice,
+  InfoHint,
   PageHeading,
   Panel,
 } from '@/components/common/WorkflowUI'
+import { PipelineProgress } from '@/components/common/PipelineProgress'
 import {
   MODEL_FEATURES,
   clusterReadings,
@@ -177,7 +179,7 @@ function isRetryableRequestError(error: UiError): boolean {
 // Small presentational pieces
 // ---------------------------------------------------------------------------
 
-function Metric({ label, value }: { label: string; value: string | number }) {
+function Metric({ label, value }: { label: React.ReactNode; value: string | number }) {
   return (
     <div className="rounded-lg border border-border bg-card px-3 py-2.5">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
@@ -193,235 +195,12 @@ function SectionIntro({ children }: { children: React.ReactNode }) {
 function Notice({ tone, children }: { tone: 'info' | 'warning'; children: React.ReactNode }) {
   const classes =
     tone === 'warning'
-      ? 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
-      : 'border-border bg-muted text-foreground'
+      ? 'border-warning/30 bg-warning/10 text-warning-foreground'
+      : 'border-info/30 bg-info/10 text-info-foreground'
   return <div className={`rounded-md border px-3 py-2 text-sm ${classes}`}>{children}</div>
 }
 
 // ---------------------------------------------------------------------------
-// Elbow chart (no chart dependency)
-// ---------------------------------------------------------------------------
-
-function ElbowChart({
-  title,
-  points,
-  optimalK,
-  elbowK,
-}: {
-  title: string
-  points: { k: number; wcss: number }[]
-  /** k actually used by the model (silhouette maximum by default). */
-  optimalK: number
-  /** k proposed by the elbow detector; reported, usually not the one used. */
-  elbowK?: number | null
-}) {
-  const sortedPoints = [...points]
-    .filter((point) => Number.isFinite(point.k) && Number.isFinite(point.wcss) && point.wcss >= 0)
-    .sort((a, b) => a.k - b.k)
-
-  if (sortedPoints.length === 0) {
-    return (
-      <Panel title={title}>
-        <p className="text-sm text-muted-foreground">Kurva elbow tidak tersedia untuk proses ini.</p>
-      </Panel>
-    )
-  }
-
-  const width = 480
-  const height = 260
-  const padding = { top: 18, right: 18, bottom: 42, left: 62 }
-  const plotWidth = width - padding.left - padding.right
-  const plotHeight = height - padding.top - padding.bottom
-
-  const minK = Math.min(...sortedPoints.map((point) => point.k))
-  const maxK = Math.max(...sortedPoints.map((point) => point.k))
-  const maxWcss = Math.max(...sortedPoints.map((point) => point.wcss))
-  const yMax = maxWcss > 0 ? maxWcss * 1.1 : 1
-
-  const x = (k: number) => padding.left + ((k - minK) / Math.max(maxK - minK, 1)) * plotWidth
-  const y = (wcss: number) => padding.top + (1 - wcss / yMax) * plotHeight
-
-  const linePoints = sortedPoints.map((point) => `${x(point.k)},${y(point.wcss)}`).join(' ')
-  const selectedPoint = sortedPoints.find((point) => point.k === optimalK)
-  const elbowPoint =
-    elbowK != null && elbowK !== optimalK
-      ? sortedPoints.find((point) => point.k === elbowK)
-      : undefined
-
-  return (
-    <Panel title={title}>
-      <p className="mb-3 text-sm text-muted-foreground">
-        Within-Cluster Sum of Squares untuk setiap k yang diuji. WCSS selalu turun seiring
-        bertambahnya k, jadi ini hanya bukti pendukung untuk pemilihan silhouette — bukan
-        kriteria pemilihan.
-        {elbowPoint && (
-          <>
-            {' '}
-            Titik <span className="font-medium text-amber-700 dark:text-amber-300">elbow (k = {elbowPoint.k})</span>{' '}
-            tetap ditandai untuk perbandingan, sedangkan{' '}
-            <span className="font-medium text-red-700 dark:text-red-300">k = {optimalK}</span> adalah yang benar-benar
-            dipakai model.
-          </>
-        )}
-      </p>
-
-      <div className="mx-auto w-full max-w-[480px] overflow-x-auto">
-        <svg
-          aria-label={`${title}: WCSS per jumlah cluster`}
-          className="w-full min-w-[360px]"
-          role="img"
-          viewBox={`0 0 ${width} ${height}`}
-        >
-          {Array.from({ length: 5 }, (_, index) => {
-            const value = (yMax / 4) * index
-            const position = y(value)
-
-            return (
-              <g key={index}>
-                <line
-                  stroke="var(--border)"
-                  strokeDasharray="4 4"
-                  x1={padding.left}
-                  x2={width - padding.right}
-                  y1={position}
-                  y2={position}
-                />
-                <text
-                  fill="var(--muted-foreground)"
-                  fontSize="11"
-                  textAnchor="end"
-                  x={padding.left - 10}
-                  y={position + 4}
-                >
-                  {formatNumber(value, 0)}
-                </text>
-              </g>
-            )
-          })}
-
-          <line
-            stroke="var(--muted-foreground)"
-            x1={padding.left}
-            x2={padding.left}
-            y1={padding.top}
-            y2={height - padding.bottom}
-          />
-          <line
-            stroke="var(--muted-foreground)"
-            x1={padding.left}
-            x2={width - padding.right}
-            y1={height - padding.bottom}
-            y2={height - padding.bottom}
-          />
-
-          {sortedPoints.map((point) => (
-            <g key={point.k}>
-              <line
-                stroke="var(--muted-foreground)"
-                x1={x(point.k)}
-                x2={x(point.k)}
-                y1={height - padding.bottom}
-                y2={height - padding.bottom + 5}
-              />
-              <text
-                fill="var(--muted-foreground)"
-                fontSize="11"
-                textAnchor="middle"
-                x={x(point.k)}
-                y={height - padding.bottom + 21}
-              >
-                {point.k}
-              </text>
-            </g>
-          ))}
-
-          <polyline
-            fill="none"
-            points={linePoints}
-            stroke="#2563eb"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2.5"
-          />
-
-          {sortedPoints.map((point) => {
-            const isSelected = point.k === optimalK
-            const isElbow = elbowPoint?.k === point.k
-
-            return (
-              <g key={point.k}>
-                <circle
-                  cx={x(point.k)}
-                  cy={y(point.wcss)}
-                  fill={isSelected ? '#dc2626' : isElbow ? '#b45309' : '#2563eb'}
-                  r={isSelected || isElbow ? 6 : 4}
-                  stroke="var(--card)"
-                  strokeWidth="1.5"
-                >
-                  <title>{`k=${point.k}, WCSS=${formatNumber(point.wcss, 4)}`}</title>
-                </circle>
-
-                {isSelected && (
-                  <text
-                    fill="#dc2626"
-                    fontSize="11"
-                    fontWeight="600"
-                    textAnchor="middle"
-                    x={x(point.k)}
-                    y={y(point.wcss) - 12}
-                  >
-                    k = {optimalK} (dipakai)
-                  </text>
-                )}
-
-                {isElbow && (
-                  <text
-                    fill="#b45309"
-                    fontSize="11"
-                    fontWeight="600"
-                    textAnchor="middle"
-                    x={x(point.k)}
-                    y={y(point.wcss) - 12}
-                  >
-                    k = {point.k} (elbow)
-                  </text>
-                )}
-              </g>
-            )
-          })}
-
-          <text
-            fill="var(--foreground)"
-            fontSize="12"
-            textAnchor="middle"
-            x={padding.left + plotWidth / 2}
-            y={height - 8}
-          >
-            Jumlah cluster (k)
-          </text>
-          <text
-            fill="var(--foreground)"
-            fontSize="12"
-            textAnchor="middle"
-            transform={`translate(18 ${padding.top + plotHeight / 2}) rotate(-90)`}
-          >
-            WCSS
-          </text>
-        </svg>
-      </div>
-
-      {selectedPoint && (
-        <p className="mt-3 text-sm text-muted-foreground">
-          WCSS pada k terpilih:{' '}
-          <span className="font-semibold text-foreground">
-            {formatNumber(selectedPoint.wcss, 4)}
-          </span>
-        </p>
-      )}
-    </Panel>
-  )
-}
-
 // ---------------------------------------------------------------------------
 // Skewness chart
 // ---------------------------------------------------------------------------
@@ -467,10 +246,10 @@ function SkewnessChart({
         </p>
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
-            <span className="inline-block size-2.5 rounded-sm bg-amber-500" /> Sebelum
+            <span className="inline-block size-2.5 rounded-sm bg-warning" /> Sebelum
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="inline-block size-2.5 rounded-sm bg-blue-600" /> Sesudah
+            <span className="inline-block size-2.5 rounded-sm bg-primary" /> Sesudah
           </span>
         </div>
       </div>
@@ -518,13 +297,13 @@ function SkewnessChart({
                   {feature.feature}
                 </text>
                 {hint && (
-                  <text fill="#2563eb" fontSize="8" textAnchor="end" x={labelWidth - 6} y={rowY + 24}>
+                  <text fill="var(--primary)" fontSize="8" textAnchor="end" x={labelWidth - 6} y={rowY + 24}>
                     {hint}
                   </text>
                 )}
 
                 <rect
-                  fill="#f59e0b"
+                  fill="var(--warning)"
                   height="8"
                   rx="2"
                   width={beforeWidth}
@@ -532,7 +311,7 @@ function SkewnessChart({
                   y={rowY + 2}
                 />
                 <text
-                  fill="#92400e"
+                  fill="var(--warning-foreground)"
                   fontSize="9"
                   textAnchor={before >= 0 ? 'start' : 'end'}
                   x={before >= 0 ? beforeX + beforeWidth + 3 : beforeX - 3}
@@ -542,7 +321,7 @@ function SkewnessChart({
                 </text>
 
                 <rect
-                  fill="#2563eb"
+                  fill="var(--primary)"
                   height="8"
                   rx="2"
                   width={afterWidth}
@@ -550,7 +329,7 @@ function SkewnessChart({
                   y={rowY + 17}
                 />
                 <text
-                  fill="#1d4ed8"
+                  fill="var(--primary-text)"
                   fontSize="9"
                   textAnchor={after >= 0 ? 'start' : 'end'}
                   x={after >= 0 ? afterX + afterWidth + 3 : afterX - 3}
@@ -562,7 +341,7 @@ function SkewnessChart({
             )
           })}
 
-          <text fill="#94a3b8" fontSize="9" textAnchor="middle" x={zeroX} y={height - 6}>
+          <text fill="var(--muted-foreground)" fontSize="9" textAnchor="middle" x={zeroX} y={height - 6}>
             0
           </text>
         </svg>
@@ -660,7 +439,7 @@ function DistributionChart({
             />
             <Bar
               dataKey="count"
-              fill="#93c5fd"
+              fill="var(--primary)" fillOpacity={0.35}
               name="Pelanggan"
               radius={[2, 2, 0, 0]}
             />
@@ -668,7 +447,7 @@ function DistributionChart({
               dataKey="normal"
               dot={false}
               name="Referensi normal"
-              stroke="#dc2626"
+              stroke="var(--destructive)"
               strokeDasharray="4 3"
               strokeWidth={1.5}
               type="monotone"
@@ -955,7 +734,7 @@ function PreprocessingSection({
         {stages.map((stage, index) => {
           const isActive = index === safeIndex
           const tone = isActive
-            ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40'
+            ? 'border-primary bg-accent'
             : stage.applied
               ? 'border-border bg-card hover:border-input'
               : 'border-dashed border-input bg-muted hover:border-ring'
@@ -963,7 +742,7 @@ function PreprocessingSection({
           return (
             <button
               aria-pressed={isActive}
-              className={`w-full rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${tone}`}
+              className={`w-full rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${tone}`}
               key={stage.key}
               onClick={() => setActiveIndex(index)}
               type="button"
@@ -972,7 +751,7 @@ function PreprocessingSection({
                 Langkah {index + 1}
               </span>
               <span
-                className={`mt-1 block text-sm font-semibold ${isActive ? 'text-blue-900 dark:text-blue-200' : 'text-foreground'}`}
+                className={`mt-1 block text-sm font-semibold ${isActive ? 'text-accent-foreground' : 'text-foreground'}`}
               >
                 {stage.title}
               </span>
@@ -1105,7 +884,7 @@ function FeatureHistogram({ feature }: { feature: FeaturePreprocessingTrace }) {
 
         return (
           <rect
-            fill="#93c5fd"
+            fill="var(--primary)" fillOpacity={0.35}
             height={Math.max(0, barHeight)}
             key={`${bar.left}-${bar.right}`}
             rx="1"
@@ -1133,7 +912,7 @@ function FeatureHistogram({ feature }: { feature: FeaturePreprocessingTrace }) {
       {showMean && (
         <>
           <line
-            stroke="#dc2626"
+            stroke="var(--destructive)"
             strokeDasharray="3 2"
             strokeWidth="1.5"
             x1={meanX}
@@ -1142,7 +921,7 @@ function FeatureHistogram({ feature }: { feature: FeaturePreprocessingTrace }) {
             y2={padding.top + plotHeight}
           />
           <text
-            fill="#b91c1c"
+            fill="var(--destructive)"
             fontSize="9"
             textAnchor="middle"
             x={Math.min(width - padding.right, Math.max(padding.left, meanX))}
@@ -1189,7 +968,7 @@ function EdaFeatureCard({ feature, models }: EdaFeatureRow) {
           <span
             className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
               feature.log1p_applied
-                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                ? 'bg-accent text-accent-foreground'
                 : 'bg-muted text-muted-foreground'
             }`}
           >
@@ -1236,16 +1015,10 @@ function correlationColor(value: number | null): { backgroundColor: string; colo
     return { backgroundColor: 'var(--muted)', color: 'var(--foreground)' }
   }
 
-  if (value > 0) {
-    return {
-      backgroundColor: `hsl(221 80% ${92 - 50 * magnitude}%)`,
-      color: magnitude >= 0.65 ? '#ffffff' : '#0f172a',
-    }
-  }
-
+  const tone = value > 0 ? 'var(--primary)' : 'var(--warning)'
   return {
-    backgroundColor: `hsl(32 85% ${92 - 45 * magnitude}%)`,
-    color: magnitude >= 0.65 ? '#ffffff' : '#0f172a',
+    backgroundColor: `color-mix(in oklab, ${tone} ${Math.round(magnitude * 40)}%, var(--muted))`,
+    color: 'var(--foreground)',
   }
 }
 
@@ -1331,13 +1104,19 @@ function CorrelationHeatmap({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">r</span>
+        <span className="inline-flex items-center gap-1 font-medium text-foreground">
+          r
+          <InfoHint term="Pearson r">
+            Korelasi linear antar dua fitur: +1 searah sempurna, 0 tanpa hubungan linear,
+            −1 berlawanan arah sempurna.
+          </InfoHint>
+        </span>
         <span>−1</span>
         <span
           className="h-2.5 w-32 rounded-full"
           style={{
             background:
-              'linear-gradient(to right, hsl(32 85% 47%), hsl(32 85% 92%), hsl(221 80% 92%), hsl(221 80% 42%))',
+              'linear-gradient(to right, color-mix(in oklab, var(--warning) 40%, var(--muted)), var(--muted), color-mix(in oklab, var(--primary) 40%, var(--muted)))',
           }}
         />
         <span>+1</span>
@@ -1430,7 +1209,7 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
         </div>
         <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
           <div
-            className="h-full rounded-full bg-blue-600"
+            className="h-full rounded-full bg-primary"
             style={{
               width: `${cleaning.total_rows > 0 ? Math.max(0.5, keptPercent) : 0}%`,
             }}
@@ -1444,7 +1223,7 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
             <span className="font-medium text-muted-foreground">Dihapus sebelum reduksi:</span>
             {removed.map((item) => (
               <span
-                className="rounded-full bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 font-medium text-amber-800 dark:text-amber-200"
+                className="rounded-full bg-warning/10 px-2 py-0.5 font-medium text-warning-foreground"
                 key={item}
               >
                 {item}
@@ -1457,7 +1236,7 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
       </div>
 
       {missingProfileFields && (
-        <p className="rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+        <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
           Hasil tersimpan ini dibuat sebelum kolom EDA ditambahkan. Jalankan ulang perbandingan
           clustering untuk mengisi rentang tanggal dan korelasi.
         </p>
@@ -1497,7 +1276,7 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
         </div>
       </div>
 
-      <div className="rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 px-4 py-3 text-sm leading-6 text-blue-900 dark:text-blue-200">
+      <div className="rounded-md border border-info/30 bg-info/10 px-4 py-3 text-sm leading-6 text-info-foreground">
         <p className="font-semibold">Yang perlu diperhatikan</p>
         <p className="mt-1">
           Kemiringan yang kuat menjelaskan mengapa suatu fitur mungkin memerlukan log1p. Korelasi
@@ -1545,7 +1324,15 @@ function EvaluationPanel({
         <Metric label="Model fitur terpilih" value={result.winning_model} />
         <Metric label="Jumlah cluster optimal (k)" value={result.winning_k} />
         <Metric
-          label="Skor silhouette"
+          label={
+            <span className="inline-flex items-center gap-1">
+              Skor silhouette
+              <InfoHint term="Silhouette">
+                Skor −1 sampai 1 untuk seberapa rapat pelanggan di segmennya sendiri
+                dibanding segmen terdekat. Makin tinggi makin terpisah.
+              </InfoHint>
+            </span>
+          }
           value={formatNumber(result.winning_silhouette_score, 4)}
         />
         <Metric label="Pelanggan yang dikelompokkan" value={formatInt(customerCount)} />
@@ -1590,7 +1377,6 @@ function ModelSelectionPanel({ result }: { result: ClusteringResult }) {
       details.silhouette_sampled
         ? `sampel ${formatInt(details.silhouette_sample_size)}`
         : 'data penuh',
-      formatNumber(details.wcss, 2),
       result.winning_model === model ? 'Terpilih' : '—',
     ]
   })
@@ -1606,12 +1392,6 @@ function ModelSelectionPanel({ result }: { result: ClusteringResult }) {
           {result.rfm_details.k_range.max} dilatih dengan 10 inisialisasi dan seed tetap; silhouette
           tertinggi yang menang.
         </p>
-        <p>
-          <span className="font-semibold text-foreground">WCSS hanya bukti pendukung.</span> Nilainya
-          selalu turun seiring bertambahnya k, dan ia menjumlahkan jarak kuadrat di ruang fitur —
-          LRFM memiliki empat dimensi sedangkan RFM tiga — sehingga WCSS tidak dapat memilih k dan
-          kedua baris tidak sebanding. Kurva elbow ada di panel bukti tepat di bawah.
-        </p>
       </div>
 
       <div className="mt-3">
@@ -1621,7 +1401,6 @@ function ModelSelectionPanel({ result }: { result: ClusteringResult }) {
             'k optimal',
             'Silhouette',
             'Dasar silhouette',
-            'WCSS (tidak sebanding)',
             'Hasil',
           ]}
           rows={rows}
@@ -1692,6 +1471,7 @@ function ClusterProfiles({
           ...features.map((_, featureIndex) => formatNumber(centroid[featureIndex], 2)),
           readings[clusterIndex],
         ])}
+        stickyFirstColumn
       />
     </Panel>
   )
@@ -1770,6 +1550,7 @@ function FeatureSample({ result }: { result: ClusteringResult }) {
           `[${sample.rfm.map((value) => formatNumber(value, 2)).join(', ')}]`,
           `[${sample.lrfm.map((value) => formatNumber(value, 2)).join(', ')}]`,
         ])}
+        stickyFirstColumn
       />
     </Panel>
   )
@@ -2285,25 +2066,21 @@ function SessionWorkspace({
             aktivitas.
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Proses ini menjalankan pembersihan, reduksi, transformasi, dan pencarian
-            elbow/silhouette untuk kedua set fitur. Clustering berjalan di latar belakang,
-            jadi halaman ini tidak menunggu satu request panjang; progresnya dipantau otomatis
-            dan dicoba ulang saat koneksi terputus. Hasilnya disimpan, jadi mengunjungi halaman
-            ini lagi tidak menjalankannya ulang.
+            Membandingkan model RFM dan LRFM untuk menentukan jumlah klaster paling optimal.
           </p>
 
           {job && (job.status === 'pending' || job.status === 'running') && (
             <div
               aria-live="polite"
-              className="mt-4 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 p-4"
+              className="mt-4 rounded-md border border-primary/30 bg-accent p-4"
               role="status"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="flex items-center gap-2 text-sm font-medium text-blue-900 dark:text-blue-200">
+                <p className="flex items-center gap-2 text-sm font-medium text-accent-foreground">
                   <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
                   {job.message}
                 </p>
-                <span className="text-sm font-semibold tabular-nums text-blue-900 dark:text-blue-200">
+                <span className="text-sm font-semibold tabular-nums text-accent-foreground">
                   {Math.min(100, Math.max(0, job.progress_percent))}%
                 </span>
               </div>
@@ -2312,21 +2089,21 @@ function SessionWorkspace({
                 aria-valuemax={100}
                 aria-valuemin={0}
                 aria-valuenow={Math.min(100, Math.max(0, job.progress_percent))}
-                className="mt-2 h-2 overflow-hidden rounded-full bg-blue-100 dark:bg-blue-900/50"
+                className="mt-2 h-2 overflow-hidden rounded-full bg-primary/20"
                 role="progressbar"
               >
                 <div
-                  className="h-full rounded-full bg-blue-600 transition-[width] duration-500"
+                  className="h-full rounded-full bg-primary transition-[width] duration-500"
                   style={{
                     width: `${Math.max(2, Math.min(100, job.progress_percent))}%`,
                   }}
                 />
               </div>
-              <p className="mt-2 text-xs text-blue-800 dark:text-blue-300">
+              <p className="mt-2 text-xs text-accent-foreground">
                 Tahap: {JOB_STEP_LABELS[job.step] ?? job.step} · Status diperiksa otomatis.
               </p>
               {pollIssue && (
-                <p className="mt-2 rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-200">
+                <p className="mt-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-medium text-warning-foreground">
                   {pollIssue}
                 </p>
               )}
@@ -2336,7 +2113,7 @@ function SessionWorkspace({
           {!job && pollIssue && (
             <p
               aria-live="polite"
-              className="mt-3 rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm font-medium text-amber-900 dark:text-amber-200"
+              className="mt-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium text-warning-foreground"
               role="status"
             >
               {pollIssue}
@@ -2345,7 +2122,7 @@ function SessionWorkspace({
 
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
-              className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
               disabled={busy}
               onClick={runClustering}
               type="button"
@@ -2368,21 +2145,12 @@ function SessionWorkspace({
 
       {result && (
         <div className="mt-5 space-y-5">
-          <section
-            aria-labelledby="hasil-segmentasi-heading"
-            className="rounded-lg border border-border bg-card p-5"
-          >
-            <h2
-              className="text-xl font-semibold tracking-tight text-foreground"
-              id="hasil-segmentasi-heading"
-            >
-              Hasil segmentasi nasabah
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
+          <Panel title="Hasil segmentasi nasabah">
+            <p className="text-sm text-muted-foreground">
               Ringkasan pembagian segmen nasabah dan rata-rata perilaku transaksi pada
               masing-masing klaster.
             </p>
-          </section>
+          </Panel>
 
           <SegmentDashboard
             details={result.winning_model === 'LRFM' ? result.lrfm_details : result.rfm_details}
@@ -2392,16 +2160,17 @@ function SessionWorkspace({
 
           <div className="flex flex-wrap gap-3">
             <Link
-              className="inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
               to="/fahp"
             >
               Lanjut ke pembobotan FAHP
+              <ArrowRight aria-hidden="true" className="size-4" />
             </Link>
           </div>
 
           <CollapsiblePanel
-            description="Lihat log pembersihan data, distribusi histogram RFM, matriks korelasi, dan pengujian jumlah klaster (k = 3–8)."
-            title="Detail statistik & validasi model (Untuk analis)"
+            description="Log pembersihan data, distribusi fitur, korelasi, dan evaluasi jumlah klaster (k = 3–8)."
+            title="Detail statistik & validasi model"
           >
             <FeatureDictionary referenceDate={referenceDate} />
 
@@ -2410,26 +2179,6 @@ function SessionWorkspace({
             <DataProfilePanel result={result} />
 
             <ModelSelectionPanel result={result} />
-
-            <CollapsiblePanel
-              description="WCSS untuk setiap k yang diuji. Hanya bukti pendukung — silhouette yang menentukan pemilihan."
-              title="Bukti langkah 2 · Kurva elbow (WCSS)"
-            >
-              <div className="grid gap-5 xl:grid-cols-2">
-                <ElbowChart
-                  elbowK={result.rfm_details.elbow_k}
-                  optimalK={result.rfm_details.optimal_k}
-                  points={result.rfm_details.elbow_curve ?? []}
-                  title="RFM — Metode elbow"
-                />
-                <ElbowChart
-                  elbowK={result.lrfm_details.elbow_k}
-                  optimalK={result.lrfm_details.optimal_k}
-                  points={result.lrfm_details.elbow_curve ?? []}
-                  title="LRFM — Metode elbow"
-                />
-              </div>
-            </CollapsiblePanel>
 
             <EvaluationPanel customerCount={preprocessing?.customer_count} result={result} />
 
@@ -2481,9 +2230,10 @@ export default function ClusteringPage() {
 
   return (
     <>
+      <PipelineProgress currentStep="clustering" />
       <PageHeading
         title="Segmentasi nasabah (Clustering)"
-        description="Pengelompokan nasabah berdasarkan pola transaksi Recency, Frequency, dan Monetary untuk menentukan target strategi pemasaran."
+        description="Kelompokkan nasabah berdasarkan pola transaksi untuk menentukan target strategi pemasaran."
       />
 
       {sessionId ? (
@@ -2501,7 +2251,7 @@ export default function ClusteringPage() {
             lagi. ID sesi yang sudah kedaluwarsa telah dihapus.
           </p>
           <Link
-            className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             to="/upload"
           >
             Unggah file lagi
@@ -2515,7 +2265,7 @@ export default function ClusteringPage() {
             halaman.
           </p>
           <Link
-            className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             to="/upload"
           >
             Ke halaman unggah

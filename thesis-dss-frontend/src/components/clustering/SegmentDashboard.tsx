@@ -639,13 +639,13 @@ function SegmentHeatmap({
         ))}
       </ul>
 
-      <div className="overflow-x-auto">
+      <div className="max-w-full overflow-x-auto overscroll-x-contain">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="bg-muted text-xs uppercase tracking-wide text-muted-foreground">
-              <th className="px-3 py-2.5">Cluster</th>
+              <th className="sticky left-0 z-10 border-r border-border bg-muted px-2 py-2.5 sm:px-3">Cluster</th>
               {features.map((feature) => (
-                <th className="px-3 py-2.5" key={feature.name}>
+                <th className="whitespace-nowrap px-2 py-2.5 sm:px-3" key={feature.name}>
                   {feature.name}
                   <span className="ml-1 font-normal normal-case text-muted-foreground">
                     {feature.lowerIsBetter ? '(semakin kecil semakin baik)' : '(semakin besar semakin baik)'}
@@ -657,10 +657,12 @@ function SegmentHeatmap({
           <tbody className="divide-y divide-border">
             {centroids.map((centroid, clusterIndex) => (
               <tr key={clusterIndex}>
-                <td className="px-3 py-2.5 font-medium text-card-foreground">Cluster {clusterIndex + 1}</td>
+                <td className="sticky left-0 z-[1] border-r border-border bg-card px-2 py-2.5 font-medium text-card-foreground sm:px-3">
+                  Cluster {clusterIndex + 1}
+                </td>
                 {features.map((feature, featureIndex) => (
                   <td
-                    className={`px-3 py-2.5 font-medium ${heatTone(scores[featureIndex][clusterIndex] ?? 0)}`}
+                    className={`px-2 py-2.5 font-medium sm:px-3 ${heatTone(scores[featureIndex][clusterIndex] ?? 0)}`}
                     key={feature.name}
                   >
                     {formatNumber(centroid[featureIndex], 2)}

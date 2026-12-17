@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 
 import {
   ApiError,
@@ -18,9 +18,11 @@ import {
   CollapsiblePanel,
   DataTable,
   ErrorNotice,
+  InfoHint,
   PageHeading,
   Panel,
 } from '@/components/common/WorkflowUI'
+import { PipelineProgress } from '@/components/common/PipelineProgress'
 import { criterionLabel, isVikorLeafSet } from '@/lib/criteria'
 import { beginTask } from '@/lib/busy'
 
@@ -436,6 +438,11 @@ function ConsistencyBadge({ cr }: { cr: number }) {
         ? <CheckCircle2 aria-hidden="true" className="size-3.5" />
         : <AlertTriangle aria-hidden="true" className="size-3.5" />}
       CR {format(cr)}
+      <InfoHint term="CR">
+        Consistency Ratio: ukuran seberapa konsisten penilaian berpasangan. Nilai ≤ 0,10
+        dianggap konsisten; di atas itu, sebagian penilaian saling bertentangan dan perlu
+        diperbaiki.
+      </InfoHint>
     </span>
   )
 }
@@ -476,16 +483,13 @@ function LevelCard({
   onChange: (index: number, value: string) => void
 }) {
   return (
-    <section className="rounded-lg border border-border bg-card">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">{title}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {source ? `${source} · ` : ''}
-            {criteria.length} kriteria ·{' '}
-            {comparisons.length} perbandingan
-          </p>
-        </div>
+    <Panel title={title}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          {source ? `${source} · ` : ''}
+          {criteria.length} kriteria ·{' '}
+          {comparisons.length} perbandingan
+        </p>
         {criteria.length >= 2 ? (
           <ConsistencyBadge cr={cr} />
         ) : (
@@ -493,7 +497,7 @@ function LevelCard({
             butuh minimal 2 kriteria
           </span>
         )}
-      </header>
+      </div>
 
       <div className="divide-y divide-border">
         {comparisons.map((comparison, index) => {
@@ -514,7 +518,7 @@ function LevelCard({
 
           return (
             <label
-              className="grid gap-2 px-5 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] sm:items-center"
+              className="grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] sm:items-center"
               key={`${comparison.i}-${comparison.j}`}
             >
               <span className="min-w-0 text-foreground">
@@ -526,7 +530,7 @@ function LevelCard({
               <span className="block min-w-0">
                 <span className="flex items-center gap-3">
                   <span
-                    className="w-24 shrink-0 truncate text-right text-xs text-muted-foreground"
+                    className="hidden w-24 shrink-0 truncate text-right text-xs text-muted-foreground sm:block"
                     title={second.display}
                   >
                     {second.display}
@@ -534,7 +538,7 @@ function LevelCard({
                   <input
                     aria-label={`${first.display} dibandingkan ${second.display}`}
                     aria-valuetext={judgment}
-                    className="h-2 w-full cursor-pointer accent-primary disabled:cursor-not-allowed"
+                    className="h-8 w-full min-w-0 cursor-pointer accent-primary disabled:cursor-not-allowed sm:h-6"
                     disabled={disabled}
                     max={9}
                     min={-9}
@@ -549,7 +553,7 @@ function LevelCard({
                     value={sliderValue}
                   />
                   <span
-                    className="w-24 shrink-0 truncate text-xs text-muted-foreground"
+                    className="hidden w-24 shrink-0 truncate text-xs text-muted-foreground sm:block"
                     title={first.display}
                   >
                     {first.display}
@@ -565,7 +569,7 @@ function LevelCard({
           )
         })}
       </div>
-    </section>
+    </Panel>
   )
 }
 
@@ -1098,38 +1102,29 @@ function FahpWorkspace({
             {Math.max(1, Math.round(session.expires_in_seconds / 60))} menit lagi tanpa aktivitas.
           </p>
 
-          <Panel title="Cara bobot hierarki dihitung">
+          <CollapsiblePanel
+            description="Penjelasan teknis skala Saaty, fuzzy LLSM, defuzzifikasi CoA, dan batas konsistensi (CR ≤ 0.1)."
+            title="Panduan metode pembobotan"
+          >
             <p className="text-sm text-muted-foreground">
               Setiap tingkat dibandingkan secara berpasangan dengan skala Saaty 1–9. Solver
               fuzzy LLSM termodifikasi mengekstrak bobot fuzzy, defuzzifikasi CoA mengubahnya
               menjadi bobot lokal crisp, dan bobot global kriteria daun adalah hasil perkalian
               menurun sepanjang pohon. Suatu tingkat diterima hanya jika CR ≤ 0.1.
             </p>
-            <p className="mt-2 text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Formulir dimulai dari hierarki proposal (Tabel 9.2–9.4). Gunakan Ubah hierarki
               untuk mengganti nama, menambah, atau menghapus kriteria. CR di bawah setiap
-              matriks perbandingan dihitung ulang secara langsung; server memeriksa ulang
-              setiap matriks sebelum menghitung. Pohon tetap berfokus pada struktur dan bobot,
-              sehingga CR tidak diulang di setiap simpul.
+              matriks perbandingan dihitung ulang secara langsung dan diperiksa ulang oleh server.
             </p>
-          </Panel>
+          </CollapsiblePanel>
 
           <Panel title="Hierarki">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-sm text-muted-foreground">
-                  Pohon mengikuti bentuk AHP: tujuan → kriteria → subkriteria. Grup adalah
-                  kriteria yang memiliki anak; daun adalah kriteria dengan bobot global. Label
-                  dikirim apa adanya dan harus unik karena menjadi kunci vektor bobot.
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Nama tampilan dibuat ramah; Ubah hierarki menampilkan label API yang
-                  sebenarnya karena label itulah yang menjadi kunci vektor bobot. Mengubah
-                  struktur mempertahankan penilaian untuk pasangan yang masih ada. Pasangan baru
-                  dimulai dengan nilai sama. Setelah perhitungan baru, setiap simpul menampilkan
-                  bobot globalnya; bobot grup adalah jumlah bobot kriteria daun di bawahnya.
-                </p>
-              </div>
+              <p className="text-sm text-muted-foreground">
+                Struktur kriteria mengikuti format AHP (tujuan → kriteria → subkriteria). Gunakan
+                Ubah hierarki untuk menyesuaikan kriteria atau biarkan sesuai bawaan.
+              </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   className="inline-flex items-center rounded-md border border-input bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
@@ -1273,19 +1268,49 @@ function FahpWorkspace({
 
           {result && (
             <div className="space-y-4" id="fahp-result">
-              <div>
-                <h2 className="text-base font-semibold text-foreground">Bobot hasil perhitungan</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {resultSource === 'cached'
-                    ? 'Dimuat dari hasil tersimpan untuk sesi ini. Hitung ulang untuk menggantinya.'
-                    : 'Dihitung dari perbandingan yang dikirim pada proses ini. Mengubah matriks di atas tidak mengubah angka ini sampai Anda menghitung ulang.'}
-                </p>
-                {resultSource === 'cached' && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Formulir di atas adalah hierarki proposal. Jika bobot tersimpan berasal dari
-                    penilaian yang diubah atau hierarki kustom, input persisnya tidak disimpan,
-                    sehingga pohon tidak akan mereproduksinya sampai Anda memasukkan ulang dan
-                    menghitung ulang.
+              <div className="rounded-lg border border-primary/30 bg-primary/5 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-foreground">Bobot hasil perhitungan</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {resultSource === 'cached'
+                        ? 'Dimuat dari hasil tersimpan untuk sesi ini. Lanjutkan ke VIKOR atau hitung ulang jika ada perubahan.'
+                        : 'Dihitung dari perbandingan yang dikirim pada proses ini dan siap diteruskan ke VIKOR.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Link
+                      className="inline-flex items-center rounded-md border border-input bg-card px-3.5 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                      to="/clustering"
+                    >
+                      Kembali ke clustering
+                    </Link>
+                    {resultMatchesVikor && !busy ? (
+                      <Link
+                        className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+                        to="/vikor"
+                      >
+                        Lanjut ke VIKOR
+                        <ArrowRight aria-hidden="true" className="size-4" />
+                      </Link>
+                    ) : (
+                      <span
+                        aria-disabled="true"
+                        className="inline-flex cursor-not-allowed items-center gap-2 rounded-md bg-muted px-4 py-2 text-sm font-medium text-muted-foreground"
+                      >
+                        Lanjut ke VIKOR
+                        <ArrowRight aria-hidden="true" className="size-4" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {!resultMatchesVikor && (
+                  <p className="mt-3 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
+                    <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    Hasil ini memakai label daun kustom ({result.criteria_labels.join(', ')}).
+                    Matriks keputusan default VIKOR memiliki delapan kolom tetap, sehingga halaman
+                    peringkat akan menolaknya. Hitung ulang dengan delapan daun proposal agar hasil
+                    ini dapat diteruskan.
                   </p>
                 )}
               </div>
@@ -1317,11 +1342,8 @@ function FahpWorkspace({
                     </div>,
                   ])}
                 />
-                <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                  Tabel ini diurutkan dari bobot terbesar. Untuk hierarki default, aplikasi
-                  menyusun urutan bobot yang dikirim ke VIKOR secara otomatis, jadi Anda tidak
-                  perlu mencocokkan nomor kolom. Bar menunjukkan proporsi terhadap bobot
-                  terbesar.
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Diurutkan dari bobot terbesar; bar menunjukkan proporsi terhadap bobot tertinggi.
                 </p>
               </Panel>
 
@@ -1413,54 +1435,13 @@ function FahpWorkspace({
                             <span className="font-mono" key={`c-${level}-${weight.label}`}>{format(weight.crisp)}</span>,
                             <span className="font-mono" key={`n-${level}-${weight.label}`}>{format(weight.normalized)}</span>,
                           ])}
+                          stickyFirstColumn
                         />
                       </div>
                     ))}
                   </div>
                 </section>
               </CollapsiblePanel>
-
-              <Panel title="Langkah berikutnya">
-                <p className="text-sm text-muted-foreground">
-                  Vektor bobot disimpan untuk sesi ini. VIKOR juga memerlukan hasil clustering
-                  untuk dataset yang sama; jika Anda belum menjalankan clustering, lakukan itu
-                  sebelum memeringkatkan strategi.
-                </p>
-
-                {!resultMatchesVikor && (
-                  <p className="mt-3 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
-                    <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                    Hasil ini memakai label daun kustom ({result.criteria_labels.join(', ')}).
-                    Matriks keputusan default VIKOR memiliki delapan kolom tetap, sehingga halaman
-                    peringkat akan menolaknya. Hitung ulang dengan delapan daun proposal agar hasil
-                    ini dapat diteruskan.
-                  </p>
-                )}
-
-                <div className="mt-4 flex flex-wrap gap-3">
-                  {resultMatchesVikor && !busy ? (
-                    <Link
-                      className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
-                      to="/vikor"
-                    >
-                      Lanjut ke VIKOR
-                    </Link>
-                  ) : (
-                    <span
-                      aria-disabled="true"
-                      className="inline-flex cursor-not-allowed rounded-md bg-muted px-4 py-2 text-sm font-medium text-muted-foreground"
-                    >
-                      Lanjut ke VIKOR
-                    </span>
-                  )}
-                  <Link
-                    className="inline-flex rounded-md border border-input bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
-                    to="/clustering"
-                  >
-                    Kembali ke clustering
-                  </Link>
-                </div>
-              </Panel>
             </div>
           )}
         </div>
@@ -1496,9 +1477,10 @@ export default function FahpPage() {
 
   return (
     <>
+      <PipelineProgress currentStep="fahp" />
       <PageHeading
         title="Pembobotan kriteria (FAHP)"
-        description="Tentukan tingkat kepentingan antar kriteria bisnis untuk menyesuaikan prioritas pemilihan strategi pemasaran."
+        description="Tentukan tingkat kepentingan antar kriteria untuk memprioritaskan strategi pemasaran."
       />
 
       {sessionId ? (

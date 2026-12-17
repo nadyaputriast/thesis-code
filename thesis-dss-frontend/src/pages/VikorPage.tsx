@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, LoaderCircle } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, LoaderCircle } from 'lucide-react'
 
 import {
   ApiError,
@@ -17,7 +17,8 @@ import {
   type VikorResult,
   type VikorScenarioResult,
 } from '@/lib/api'
-import { DataTable, ErrorNotice, PageHeading, Panel } from '@/components/common/WorkflowUI'
+import { CollapsiblePanel, DataTable, ErrorNotice, InfoHint, PageHeading, Panel } from '@/components/common/WorkflowUI'
+import { PipelineProgress } from '@/components/common/PipelineProgress'
 import { criterionLabel, isVikorLeafSet } from '@/lib/criteria'
 import { beginTask } from '@/lib/busy'
 
@@ -101,7 +102,7 @@ async function loadOptional<T>(url: string): Promise<T | null> {
 // Presentational pieces
 // ---------------------------------------------------------------------------
 
-function Metric({ label, value }: { label: string; value: string | number }) {
+function Metric({ label, value }: { label: React.ReactNode; value: string | number }) {
   return (
     <div className="rounded-lg border border-border bg-card px-4 py-3">
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -152,25 +153,31 @@ function RankingTable({ cluster }: { cluster: VikorClusterEvaluation }) {
   )
 
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
-      <table className="w-full border-collapse text-left text-sm">
+    <div className="max-w-full overflow-x-auto overscroll-x-contain rounded-md border border-border">
+      <table className="w-full min-w-[560px] border-collapse text-left text-sm">
         <thead className="bg-muted text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <tr>
-            <th className="px-3 py-2.5">Peringkat</th>
-            <th className="px-3 py-2.5">Strategi pemasaran</th>
-            <th className="px-3 py-2.5">
-              Q
+            <th className="px-2 py-2 sm:px-3 sm:py-2.5">Peringkat</th>
+            <th className="px-2 py-2 sm:px-3 sm:py-2.5">Strategi pemasaran</th>
+            <th className="px-2 py-2 sm:px-3 sm:py-2.5">
+              <span className="inline-flex items-center gap-1">
+                Q
+                <InfoHint term="Q">
+                  Skor kompromi VIKOR: gabungan jarak ke kondisi ideal. Makin kecil makin
+                  baik, sehingga Q terendah menjadi peringkat #1.
+                </InfoHint>
+              </span>
               <span className="mt-0.5 block text-[11px] font-normal normal-case tracking-normal text-muted-foreground">
                 Skor kompromi (lebih kecil lebih baik)
               </span>
             </th>
-            <th className="px-3 py-2.5">
+            <th className="px-2 py-2 sm:px-3 sm:py-2.5">
               d(strategi, centroid)
               <span className="mt-0.5 block text-[11px] font-normal normal-case tracking-normal text-muted-foreground">
                 Jarak ke profil segmen (lebih kecil lebih sesuai)
               </span>
             </th>
-            <th className="px-3 py-2.5">
+            <th className="px-2 py-2 sm:px-3 sm:py-2.5">
               Kompromi
               <span className="mt-0.5 block text-[11px] font-normal normal-case tracking-normal text-muted-foreground">
                 Lolos syarat VIKOR
@@ -185,12 +192,12 @@ function RankingTable({ cluster }: { cluster: VikorClusterEvaluation }) {
 
             return (
               <tr className={isTop ? 'bg-accent' : 'text-foreground'} key={entry.alternative_index}>
-                <td className="px-3 py-2.5">
+                <td className="px-2 py-2 sm:px-3 sm:py-2.5">
                   <span className={isTop ? 'font-semibold text-accent-foreground' : 'font-mono'}>
                     {entry.rank}
                   </span>
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-2 py-2 sm:px-3 sm:py-2.5">
                   <span className="font-medium text-foreground">{labelFor(entry.alternative_index)}</span>
                   {isTop && (
                     <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
@@ -198,11 +205,11 @@ function RankingTable({ cluster }: { cluster: VikorClusterEvaluation }) {
                     </span>
                   )}
                 </td>
-                <td className="px-3 py-2.5 font-mono">{format(entry.Q)}</td>
-                <td className="px-3 py-2.5 font-mono text-muted-foreground">
+                <td className="px-2 py-2 font-mono sm:px-3 sm:py-2.5">{format(entry.Q)}</td>
+                <td className="px-2 py-2 font-mono text-muted-foreground sm:px-3 sm:py-2.5">
                   {distance == null ? '—' : format(distance, 3)}
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-2 py-2 sm:px-3 sm:py-2.5">
                   {entry.is_valid_compromise ? (
                     <span className="rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success-foreground">
                       Valid
@@ -356,28 +363,34 @@ function StabilityPanel({
         <span className="text-warning-foreground">{formatPercent(changed)} #1 berubah</span>
       </div>
 
-      <details className="mt-4 rounded-md border border-border px-3 py-2">
-        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-          Cara pengukurannya
-        </summary>
-        <div className="mt-2 space-y-2 text-xs leading-5 text-muted-foreground">
-          <p>
-            Referensinya adalah <strong>peringkat VIKOR dasar</strong> pada v ={' '}
-            {format(baselineV, 1)}, β = {format(baselineBeta, 1)}. Ini bukan peringkat skenario
-            yang sedang ditampilkan di halaman ini, jadi perubahan posisi teratas di sini tidak
-            berarti halaman ini tidak konsisten.
-          </p>
-          <p>
-            Nama teknis: TRS penuh = {formatPercent(trsFull)}; TRS unik ={' '}
-            {formatPercent(trsUnique)}. Angka unik menghilangkan duplikasi pada baris β = 1,
-            tempat Q hanya bergantung pada jarak centroid dan tidak pada v.
-          </p>
-          <p>
-            Ini hanya mengukur stabilitas posisi teratas. Ini tidak memvalidasi matriks
-            keputusan, bobot FAHP, atau vektor target — semuanya adalah input tetap.
-          </p>
-        </div>
-      </details>
+      <div className="mt-4">
+        <CollapsiblePanel title="Cara pengukurannya">
+          <div className="space-y-2 text-xs leading-5 text-muted-foreground">
+            <p>
+              Referensinya adalah <strong>peringkat VIKOR dasar</strong> pada v ={' '}
+              {format(baselineV, 1)}, β = {format(baselineBeta, 1)}. Ini bukan peringkat skenario
+              yang sedang ditampilkan di halaman ini, jadi perubahan posisi teratas di sini tidak
+              berarti halaman ini tidak konsisten.
+            </p>
+            <p>
+              Nama teknis:{' '}
+              <span className="inline-flex items-center gap-1">
+                TRS penuh = {formatPercent(trsFull)}
+                <InfoHint term="TRS">
+                  Top Rank Stability: persentase skenario v/β yang tetap menempatkan strategi
+                  yang sama di peringkat #1. Versi unik menghitung skenario duplikat sekali.
+                </InfoHint>
+              </span>
+              ; TRS unik = {formatPercent(trsUnique)}. Angka unik menghilangkan duplikasi pada
+              baris β = 1, tempat Q hanya bergantung pada jarak centroid dan tidak pada v.
+            </p>
+            <p>
+              Ini hanya mengukur stabilitas posisi teratas. Ini tidak memvalidasi matriks
+              keputusan, bobot FAHP, atau vektor target: semuanya adalah input tetap.
+            </p>
+          </div>
+        </CollapsiblePanel>
+      </div>
     </Panel>
   )
 }
@@ -743,16 +756,8 @@ function VikorWorkspace({
 
           <Panel title="Jalankan VIKOR termodifikasi">
             <p className="text-sm text-muted-foreground">
-              VIKOR memeringkatkan keenam strategi literatur secara terpisah untuk setiap
-              segmen. Metode ini menggabungkan delapan bobot kriteria FAHP dengan matriks
-              keputusan skala peringkat (Tabel 9.5) dan jarak ternormalisasi dari profil target
-              setiap strategi (Tabel 7.3) ke centroid segmen.
-            </p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Indeks kompromi memakai v = {format(baseV, 1)} (aturan mayoritas) dan β ={' '}
-              {format(baseBeta, 1)} (bobot kedekatan cluster). β adalah pilihan pemodelan tetap,
-              bukan bobot turunan FAHP. Setelah hasil tersedia, panel skenario memungkinkan Anda
-              menjelajahi kombinasi lain tanpa menghitung ulang pipeline.
+              Hitung peringkat kompromi keenam strategi untuk setiap segmen menggunakan bobot
+              FAHP dan profil klaster (v = {format(baseV, 1)}, β = {format(baseBeta, 1)}).
             </p>
 
             {(!clustering || !fahp) && (
@@ -792,15 +797,34 @@ function VikorWorkspace({
 
           {result && (
             <div className="space-y-5" id="vikor-result">
-              <div>
-                <h2 className="text-base font-semibold text-foreground">Hasil VIKOR termodifikasi</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {resultSource === 'cached'
-                    ? 'Dimuat dari hasil tersimpan untuk sesi ini. Hitung ulang untuk menggantinya.'
-                    : 'Dihitung dari hasil clustering dan FAHP saat ini.'}
-                </p>
+              <div className="rounded-lg border border-primary/30 bg-primary/5 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-foreground">Hasil VIKOR termodifikasi</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {resultSource === 'cached'
+                        ? 'Dimuat dari hasil tersimpan untuk sesi ini. Hitung ulang untuk menggantinya.'
+                        : 'Dihitung dari hasil clustering dan FAHP saat ini.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Link
+                      className="inline-flex items-center rounded-md border border-input bg-card px-3.5 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                      to="/export"
+                    >
+                      Ekspor laporan
+                    </Link>
+                    <Link
+                      className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+                      to="/sensitivity"
+                    >
+                      Lanjut ke analisis sensitivitas
+                      <ArrowRight aria-hidden="true" className="size-4" />
+                    </Link>
+                  </div>
+                </div>
                 {resultSource === 'cached' && (result.v == null || result.beta == null) && (
-                  <p className="mt-1 text-xs text-warning-foreground">
+                  <p className="mt-2 text-xs text-warning-foreground">
                     Hasil tersimpan ini dibuat sebelum skenario dasar dicatat. Nilai yang
                     tidak tersedia memakai bawaan v = {format(FALLBACK_BASE_V, 1)} dan β ={' '}
                     {format(FALLBACK_BASE_BETA, 1)}; hitung ulang VIKOR untuk memastikannya.
@@ -811,21 +835,35 @@ function VikorWorkspace({
               <div className="grid gap-3 sm:grid-cols-4">
                 <Metric label="Cluster" value={result.total_clusters} />
                 <Metric label="Strategi" value={ranking.length} />
-                <Metric label="v (mayoritas)" value={format(displayedV, 2)} />
-                <Metric label="β (komponen cluster)" value={format(displayedBeta, 2)} />
+                <Metric
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      v (mayoritas)
+                      <InfoHint term="v">
+                        Bobot dominasi skor VIKOR dasar terhadap komponen jarak cluster pada
+                        Q termodifikasi.
+                      </InfoHint>
+                    </span>
+                  }
+                  value={format(displayedV, 2)}
+                />
+                <Metric
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      β (komponen cluster)
+                      <InfoHint term="β">
+                        Seberapa besar jarak strategi ke profil cluster ikut menentukan Q.
+                      </InfoHint>
+                    </span>
+                  }
+                  value={format(displayedBeta, 2)}
+                />
               </div>
 
               <Panel title="Simulasi skenario keputusan (Parameter v dan β)">
                 <p className="text-sm leading-6 text-muted-foreground">
-                  Geser parameter untuk menguji perubahan peringkat strategi antara pendekatan
-                  mayoritas (v) dan kesesuaian karakter klaster (β).
-                </p>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Hasil utama dihitung pada v = {format(baseV, 1)} dan β = {format(baseBeta, 1)}.
-                  Geser kedua parameter untuk melihat peringkat pada skenario lain dari sapuan
-                  121 kombinasi yang sudah tersimpan. Perubahan di sini hanya membaca cache;
-                  pipeline tidak dihitung ulang, dan hasil yang diekspor tetap memakai skenario
-                  utama.
+                  Geser v (bobot mayoritas) dan β (kedekatan klaster) untuk melihat perubahan
+                  peringkat dari 121 kombinasi tersimpan tanpa menghitung ulang pipeline.
                 </p>
                 <div className="mt-4 grid gap-5 sm:grid-cols-2">
                   <label className="block">
@@ -835,7 +873,7 @@ function VikorWorkspace({
                     </span>
                     <input
                       aria-label="v (bobot mayoritas)"
-                      className="mt-2 w-full cursor-pointer accent-primary"
+                      className="mt-2 h-8 w-full min-w-0 cursor-pointer accent-primary sm:h-6"
                       max={1}
                       min={0}
                       onChange={(event) => updateScenarioV(Number(event.target.value))}
@@ -851,7 +889,7 @@ function VikorWorkspace({
                     </span>
                     <input
                       aria-label="β (komponen cluster)"
-                      className="mt-2 w-full cursor-pointer accent-primary"
+                      className="mt-2 h-8 w-full min-w-0 cursor-pointer accent-primary sm:h-6"
                       max={1}
                       min={0}
                       onChange={(event) => updateScenarioBeta(Number(event.target.value))}
@@ -940,9 +978,24 @@ function VikorWorkspace({
                     <RankingTable cluster={activeCluster} />
 
                     <p className="mt-3 text-xs leading-5 text-muted-foreground">
-                      Q<sub>base</sub> memakai S (jarak terbobot ke ideal) dan R (kriteria tunggal
-                      terburuk). Komponen cluster β adalah pilihan pemodelan tetap, bukan bobot
-                      FAHP.
+                      Q<sub>base</sub> memakai{' '}
+                      <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                        S
+                        <InfoHint term="S">
+                          Utility measure: jarak terbobot dari alternatif ke solusi ideal.
+                          Makin kecil makin baik.
+                        </InfoHint>
+                      </span>{' '}
+                      (jarak terbobot ke ideal) dan{' '}
+                      <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                        R
+                        <InfoHint term="R">
+                          Regret measure: nilai terburuk pada satu kriteria saja. Mengukur
+                          penyesalan maksimum, makin kecil makin baik.
+                        </InfoHint>
+                      </span>{' '}
+                      (kriteria tunggal terburuk). Komponen cluster β adalah pilihan pemodelan
+                      tetap, bukan bobot FAHP.
                     </p>
                   </Panel>
 
@@ -1052,35 +1105,20 @@ function VikorWorkspace({
                       </button>,
                     ]
                   })}
+                  stickyFirstColumn
                 />
-                <p className="mt-2 text-xs text-muted-foreground">
+                <p className="mt-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                   Kolom “TRS penuh (basis)” dan “TRS unik (basis)” mengacu pada sapuan 121
                   skenario terhadap peringkat referensi β = 0, bukan pada skenario yang sedang
                   dipilih pada penggeser.
+                  <InfoHint term="TRS">
+                    Top Rank Stability: persentase skenario yang mempertahankan strategi #1.
+                    Versi unik menghitung skenario duplikat sekali.
+                  </InfoHint>
                 </p>
               </Panel>
 
-              <Panel title="Langkah berikutnya">
-                <p className="text-sm text-muted-foreground">
-                  Halaman sensitivitas memetakan sapuan 11×11 (v, β) lengkap untuk satu cluster:
-                  strategi mana yang tetap di atas dan bagaimana peringkat lengkap berkorelasi
-                  dengan peringkat referensi.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-3">
-                  <Link
-                    className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
-                    to="/sensitivity"
-                  >
-                    Buka analisis sensitivitas
-                  </Link>
-                  <Link
-                    className="inline-flex rounded-md border border-input bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
-                    to="/export"
-                  >
-                    Ekspor laporan
-                  </Link>
-                </div>
-              </Panel>
+
             </div>
           )}
         </div>
@@ -1116,9 +1154,10 @@ export default function VikorPage() {
 
   return (
     <>
+      <PipelineProgress currentStep="vikor" />
       <PageHeading
         title="Rekomendasi strategi pemasaran (VIKOR)"
-        description="Pemeringkatan strategi terbaik untuk setiap segmen nasabah berdasarkan bobot prioritas FAHP dan karakteristik klaster."
+        description="Peringkat strategi terbaik untuk setiap segmen nasabah berdasarkan bobot FAHP dan profil klaster."
       />
 
       {sessionId ? (

@@ -522,16 +522,12 @@ describe('ClusteringPage cached result', () => {
     expect(screen.getByText('Distribusi fitur')).toBeInTheDocument()
   })
 
-  it('opens the elbow evidence and technical detail panels', async () => {
+  it('opens the technical detail panels', async () => {
     installFetch()
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole('heading', { name: 'Hasil segmentasi nasabah' })
     await user.click(technicalDetailsButton())
-
-    await user.click(screen.getByRole('button', { name: /Bukti langkah 2/ }))
-    expect(screen.getByRole('img', { name: /^RFM — Metode elbow/ })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /^LRFM — Metode elbow/ })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Detail teknis/ }))
     expect(screen.getByRole('heading', { name: 'Profil cluster RFM (model terpilih)' })).toBeInTheDocument()
@@ -739,11 +735,6 @@ describe('ClusteringPage cached result', () => {
     ).toBeGreaterThan(0)
     expect(screen.getAllByText(/Histogram mentah tidak tersedia/).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Tidak ada nilai berhingga untuk diplot.').length).toBeGreaterThan(0)
-
-    await user.click(screen.getByRole('button', { name: /Bukti langkah 2/ }))
-    expect(
-      screen.getAllByText(/Kurva elbow tidak tersedia untuk proses ini/).length,
-    ).toBeGreaterThan(0)
   })
 
   it('explains when the winning model has no centroid table', async () => {

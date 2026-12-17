@@ -256,6 +256,7 @@ describe('SensitivityPage session states', () => {
 
 describe('SensitivityPage report', () => {
   it('renders the baseline metrics, distribution and the full 11×11 heatmap', async () => {
+    const user = userEvent.setup()
     installFetch()
     renderPage()
 
@@ -272,6 +273,9 @@ describe('SensitivityPage report', () => {
     expect(screen.getByText('referensi #1')).toBeInTheDocument()
 
     expect(screen.getByText('Jelajahi sapuan lengkap 11×11')).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: 'Jelajahi sapuan lengkap 11×11' }),
+    )
     const cells = screen.getAllByRole('button', { name: /^v .* · β .* · #1/ })
     expect(cells).toHaveLength(121)
     expect(cells.some((cell) => cell.getAttribute('title')?.includes('#1 tetap'))).toBe(true)
@@ -287,6 +291,7 @@ describe('SensitivityPage report', () => {
   })
 
   it('leaves a gap when the sensitivity matrix is incomplete', async () => {
+    const user = userEvent.setup()
     installFetch({
       report: async () => {
         const report = buildReport()
@@ -297,6 +302,9 @@ describe('SensitivityPage report', () => {
     renderPage()
 
     await screen.findByText('Titik referensi')
+    await user.click(
+      screen.getByRole('button', { name: 'Jelajahi sapuan lengkap 11×11' }),
+    )
     expect(screen.getAllByRole('button', { name: /^v .* · β .* · #1/ })).toHaveLength(120)
   })
 
@@ -306,6 +314,9 @@ describe('SensitivityPage report', () => {
     renderPage()
 
     await screen.findByText('Titik referensi')
+    await user.click(
+      screen.getByRole('button', { name: 'Jelajahi sapuan lengkap 11×11' }),
+    )
     // The reference cell is selected by default.
     expect(screen.getByText('Tetap')).toBeInTheDocument()
 

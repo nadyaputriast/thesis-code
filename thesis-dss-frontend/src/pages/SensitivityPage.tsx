@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, LoaderCircle } from 'lucide-react'
+import { AlertTriangle, ArrowRight, LoaderCircle } from 'lucide-react'
 
 import {
   ApiError,
@@ -14,7 +14,8 @@ import {
   type SensitivityResult,
   type VikorResult,
 } from '@/lib/api'
-import { ErrorNotice, PageHeading, Panel } from '@/components/common/WorkflowUI'
+import { CollapsiblePanel, ErrorNotice, InfoHint, PageHeading, Panel } from '@/components/common/WorkflowUI'
+import { PipelineProgress } from '@/components/common/PipelineProgress'
 
 type SensitivityCell = SensitivityResult['cells'][number]
 
@@ -80,9 +81,15 @@ async function loadOptional<T>(url: string): Promise<T | null> {
 function Metric({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
     <div className="rounded-lg border border-border bg-card px-4 py-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+        {label}
+        {hint && (
+          <InfoHint term={label}>
+            {hint}
+          </InfoHint>
+        )}
+      </p>
       <p className="mt-1 text-lg font-semibold text-foreground">{value}</p>
-      {hint && <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p>}
     </div>
   )
 }
@@ -303,9 +310,7 @@ function SensitivityWorkspace({
               })}
             </div>
             <p className="mt-3 text-xs leading-5 text-muted-foreground">
-              Sapuan ini memeringkatkan ulang keenam strategi untuk semua 11 × 11 kombinasi v
-              (bobot mayoritas) dan β (bobot kedekatan cluster). Matriks keputusan, bobot FAHP,
-              dan centroid cluster ini tetap.
+              Pilih klaster untuk menguji stabilitas peringkat pada 121 kombinasi v dan β.
             </p>
           </Panel>
 
@@ -322,13 +327,9 @@ function SensitivityWorkspace({
             <>
               <Panel title="Apa arti persentase stabilitas?">
                 <p className="text-sm leading-6 text-muted-foreground">
-                  Sapuan ini menguji 121 kombinasi parameter (11 nilai v × 11 nilai β). Persentase
-                  stabilitas adalah bagian skenario yang tetap memilih strategi yang sama di
-                  peringkat pertama: <strong className="text-foreground">100%</strong> berarti
-                  rekomendasi tidak berubah di semua skenario, sedangkan{' '}
-                  <strong className="text-foreground">50%</strong> berarti rekomendasi berganti di
-                  separuh skenario. Angka ini dihitung dari posisi #1, bukan dari rumus korelasi
-                  peringkat, sehingga dapat dibaca langsung sebagai tingkat keyakinan rekomendasi.
+                  Persentase skenario (dari 121 kombinasi v dan β) yang tetap memilih strategi
+                  yang sama di peringkat #1. <strong className="text-foreground">100%</strong>{' '}
+                  berarti rekomendasi stabil di seluruh skenario.
                 </p>
               </Panel>
 
@@ -434,11 +435,8 @@ function SensitivityWorkspace({
                 </p>
               </Panel>
 
-              <details className="rounded-lg border border-border bg-card">
-                <summary className="cursor-pointer px-5 py-4 text-base font-semibold text-foreground">
-                  Jelajahi sapuan lengkap 11×11
-                </summary>
-                <div className="border-t border-border p-5">
+              <CollapsiblePanel title="Jelajahi sapuan lengkap 11×11">
+                <div>
                   <div className="mb-4 rounded-md border border-border bg-muted px-4 py-3">
                     <p className="text-sm font-semibold text-foreground">Cara membaca heatmap</p>
                     <ul className="mt-2 space-y-1.5 text-sm leading-6 text-foreground">
@@ -474,7 +472,7 @@ function SensitivityWorkspace({
                     </ul>
                   </div>
 
-                  <div className="overflow-x-auto">
+                  <div className="max-w-full overflow-x-auto overscroll-x-contain">
                     <table className="border-separate border-spacing-1">
                       <thead>
                         <tr>
@@ -502,7 +500,7 @@ function SensitivityWorkspace({
                               const cell = cellByKey.get(key)
 
                               if (!cell) {
-                                return <td className="size-9" key={key} />
+                                return <td className="size-7 sm:size-9" key={key} />
                               }
 
                               const isSelected = key === selectedCellKey
@@ -519,7 +517,7 @@ function SensitivityWorkspace({
                                 <td key={key}>
                                   <button
                                     aria-label={description}
-                                    className={`relative size-9 rounded-sm border transition ${
+                                    className={`relative size-7 rounded-sm border transition sm:size-9 ${
                                       isSelected
                                         ? 'border-primary ring-2 ring-primary/40'
                                         : 'border-transparent hover:border-ring'
@@ -582,7 +580,13 @@ function SensitivityWorkspace({
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-sm text-muted-foreground">Spearman ρ</dt>
+                          <dt className="flex items-center gap-1 text-sm text-muted-foreground">
+                            Spearman ρ
+                            <InfoHint term="Spearman ρ">
+                              Kemiripan urutan seluruh strategi dengan urutan referensi: 1
+                              identik, 0 acak, negatif cenderung terbalik.
+                            </InfoHint>
+                          </dt>
                           <dd className="mt-0.5 font-mono text-foreground">
                             {format(selectedCell.spearman_rho, 4)}
                           </dd>
@@ -597,7 +601,7 @@ function SensitivityWorkspace({
                     </div>
                   )}
                 </div>
-              </details>
+              </CollapsiblePanel>
 
               <div className="flex flex-wrap gap-3">
                 <Link
@@ -607,10 +611,11 @@ function SensitivityWorkspace({
                   Kembali ke peringkat VIKOR
                 </Link>
                 <Link
-                  className="inline-flex rounded-md border border-input bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                  className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
                   to="/export"
                 >
                   Ekspor laporan
+                  <ArrowRight aria-hidden="true" className="size-4" />
                 </Link>
               </div>
             </>
@@ -656,9 +661,10 @@ export default function SensitivityPage() {
 
   return (
     <>
+      <PipelineProgress currentStep="sensitivity" />
       <PageHeading
         title="Uji stabilitas rekomendasi (Analisis sensitivitas)"
-        description="Menguji seberapa konsisten rekomendasi strategi utama bertahan di posisi #1 pada 121 kombinasi skenario parameter."
+        description="Menguji konsistensi strategi #1 pada 121 kombinasi parameter keputusan (v dan β)."
       />
 
       {sessionId ? (

@@ -91,20 +91,22 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
   return (
     <TooltipProvider>
       <Tooltip>
-        <TooltipTrigger>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            aria-label={theme === "light" ? "Aktifkan mode gelap" : "Aktifkan mode terang"}
-            className={className}
-          >
-            {theme === "light" ? (
-              <Moon className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Sun className="h-5 w-5" aria-hidden="true" />
-            )}
-          </Button>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleTheme}
+              aria-label={theme === "light" ? "Aktifkan mode gelap" : "Aktifkan mode terang"}
+              className={className}
+            />
+          }
+        >
+          {theme === "light" ? (
+            <Moon className="h-5 w-5" aria-hidden="true" />
+          ) : (
+            <Sun className="h-5 w-5" aria-hidden="true" />
+          )}
         </TooltipTrigger>
         <TooltipContent side="bottom" align="center">
           {theme === "light" ? "Aktifkan mode gelap" : "Aktifkan mode terang"}

@@ -6,6 +6,7 @@ import {
   DataTable,
   ErrorNotice,
   Field,
+  InfoHint,
   PageHeading,
   Panel,
   SubmitButton,
@@ -77,6 +78,23 @@ describe('WorkflowUI', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Something failed')
   })
 
+  it('explains a technical term through a keyboard-reachable hint', async () => {
+    const user = userEvent.setup()
+    render(
+      <p>
+        CR
+        <InfoHint term="CR">Consistency Ratio, batas 0,10.</InfoHint>
+      </p>,
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Apa itu CR?' })
+    expect(screen.queryByText('Consistency Ratio, batas 0,10.')).not.toBeInTheDocument()
+
+    await user.tab()
+    expect(trigger).toHaveFocus()
+    expect(await screen.findByText('Consistency Ratio, batas 0,10.')).toBeInTheDocument()
+  })
+
   it('disables the submit button while busy and shows a spinner', () => {
     const { rerender } = render(<SubmitButton busy={false}>Save</SubmitButton>)
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
@@ -96,6 +114,20 @@ describe('WorkflowUI', () => {
 
     rerender(<DataTable headers={['A', 'B']} rows={[]} />)
     expect(screen.getByText('Belum ada data.')).toBeInTheDocument()
+  })
+
+  it('pins the first column only when asked', () => {
+    const { rerender } = render(
+      <DataTable headers={['Nama', 'Nilai']} rows={[['baris', 1]]} />,
+    )
+
+    expect(screen.getByRole('columnheader', { name: 'Nama' })).not.toHaveClass('sticky')
+
+    rerender(<DataTable headers={['Nama', 'Nilai']} rows={[['baris', 1]]} stickyFirstColumn />)
+
+    expect(screen.getByRole('columnheader', { name: 'Nama' })).toHaveClass('sticky')
+    expect(screen.getByRole('columnheader', { name: 'Nilai' })).not.toHaveClass('sticky')
+    expect(screen.getByText('baris')).toHaveClass('sticky')
   })
 
   it('wires the Field label to its input', async () => {

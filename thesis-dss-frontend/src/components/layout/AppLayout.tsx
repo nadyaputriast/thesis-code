@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   BarChart3,
-  Check,
   ChevronDown,
   Download,
   History,
@@ -36,18 +35,12 @@ import {
 } from '@/components/ui/tooltip'
 import { UploadWorkflowProvider } from '@/components/layout/UploadWorkflowProvider'
 import { ThemeToggle } from '@/components/layout/ThemeProvider'
+import {
+  PipelineProgress,
+  defaultPipelineState,
+  type PipelineState,
+} from '@/components/common/PipelineProgress'
 import { resetTasks, useBusy } from '@/lib/busy'
-
-type PipelineStatus = 'pending' | 'active' | 'done' | 'error'
-
-type PipelineState = {
-  upload: PipelineStatus
-  clustering: PipelineStatus
-  fahp: PipelineStatus
-  vikor: PipelineStatus
-  sensitivity: PipelineStatus
-  export: PipelineStatus
-}
 
 type AppLayoutProps = {
   pipelineState?: Partial<PipelineState>
@@ -58,24 +51,6 @@ type StoredUser = {
   display_name?: string | null
   company_name?: string
 }
-
-const defaultPipelineState: PipelineState = {
-  upload: 'pending',
-  clustering: 'pending',
-  fahp: 'pending',
-  vikor: 'pending',
-  sensitivity: 'pending',
-  export: 'pending',
-}
-
-const pipelineSteps: { key: keyof PipelineState; label: string }[] = [
-  { key: 'upload', label: 'Unggah' },
-  { key: 'clustering', label: 'Clustering' },
-  { key: 'fahp', label: 'FAHP' },
-  { key: 'vikor', label: 'VIKOR' },
-  { key: 'sensitivity', label: 'Sensitivitas' },
-  { key: 'export', label: 'Ekspor' },
-]
 
 const navigationItems = [
   { label: 'Unggah', path: '/upload', icon: Upload },
@@ -128,54 +103,6 @@ function getInitials(user: StoredUser | null): string {
       .join('')
   }
   return user?.email?.[0]?.toUpperCase() ?? ''
-}
-
-function PipelineProgress({ state }: { state: PipelineState }) {
-  return (
-    <ol aria-label="Progres pipeline" className="hidden items-center gap-1 lg:flex">
-      {pipelineSteps.map((step, index) => {
-        const status = state[step.key]
-        const statusLabel = {
-          pending: 'Menunggu',
-          active: 'Aktif',
-          done: 'Selesai',
-          error: 'Gagal',
-        }[status]
-
-        return (
-          <li className="flex items-center gap-1" key={step.key}>
-            {index > 0 && <span aria-hidden="true" className="h-px w-4 bg-border" />}
-            <Tooltip>
-              <TooltipTrigger
-                aria-label={`${step.label}: ${statusLabel}`}
-                className="flex items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-ring"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`flex size-2.5 shrink-0 items-center justify-center rounded-full ${
-                    status === 'pending'
-                      ? 'bg-muted-foreground/40'
-                      : status === 'active'
-                        ? 'animate-pulse bg-primary ring-2 ring-primary/30 ring-primary/30'
-                        : status === 'done'
-                          ? 'bg-success-foreground text-background'
-                          : 'bg-destructive'
-                  }`}
-                >
-                  {status === 'done' && <Check className="size-2" strokeWidth={3} />}
-                </span>
-                <span className="hidden text-xs text-muted-foreground xl:inline">{step.label}</span>
-              </TooltipTrigger>
-              <TooltipContent>
-                {step.label} · {statusLabel}
-              </TooltipContent>
-            </Tooltip>
-          </li>
-        )
-      })}
-    </ol>
-  )
 }
 
 function NavItem({
