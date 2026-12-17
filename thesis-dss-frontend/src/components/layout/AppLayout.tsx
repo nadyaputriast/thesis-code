@@ -144,28 +144,28 @@ function PipelineProgress({ state }: { state: PipelineState }) {
 
         return (
           <li className="flex items-center gap-1" key={step.key}>
-            {index > 0 && <span aria-hidden="true" className="h-px w-4 bg-slate-200 dark:bg-slate-700" />}
+            {index > 0 && <span aria-hidden="true" className="h-px w-4 bg-border" />}
             <Tooltip>
               <TooltipTrigger
                 aria-label={`${step.label}: ${statusLabel}`}
-                className="flex items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:focus-visible:ring-blue-400"
+                className="flex items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-ring"
                 type="button"
               >
                 <span
                   aria-hidden="true"
                   className={`flex size-2.5 shrink-0 items-center justify-center rounded-full ${
                     status === 'pending'
-                      ? 'bg-slate-300 dark:bg-slate-600'
+                      ? 'bg-muted-foreground/40'
                       : status === 'active'
-                        ? 'animate-pulse bg-blue-600 ring-2 ring-blue-200 dark:ring-blue-800'
+                        ? 'animate-pulse bg-primary ring-2 ring-primary/30 ring-primary/30'
                         : status === 'done'
-                          ? 'bg-green-600 text-white'
-                          : 'bg-red-500'
+                          ? 'bg-success-foreground text-background'
+                          : 'bg-destructive'
                   }`}
                 >
                   {status === 'done' && <Check className="size-2" strokeWidth={3} />}
                 </span>
-                <span className="hidden text-xs text-slate-600 dark:text-slate-400 xl:inline">{step.label}</span>
+                <span className="hidden text-xs text-muted-foreground xl:inline">{step.label}</span>
               </TooltipTrigger>
               <TooltipContent>
                 {step.label} · {statusLabel}
@@ -201,7 +201,7 @@ function NavItem({
       className={({ isActive }) =>
         `flex h-10 items-center gap-3 border-l-2 px-3 text-sm transition-colors ${
           isActive
-            ? 'border-primary bg-primary/10 font-medium text-primary'
+            ? 'border-primary bg-primary/10 font-medium text-primary-text'
             : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
         } ${busy ? 'pointer-events-none opacity-50' : ''} ${collapsed ? 'justify-center px-0' : ''}`
       }
@@ -306,7 +306,7 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
         {/* Mobile sidebar overlay */}
         {isMobile && sidebarOpen && (
           <div
-            className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+            className="fixed inset-0 z-40 bg-overlay lg:hidden"
             onClick={() => setSidebarOpen(false)}
             aria-hidden="true"
           />
@@ -348,7 +348,7 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
               </Tooltip>
             )}
 
-            <BarChart3 aria-hidden="true" className="size-5 shrink-0 text-primary" />
+            <BarChart3 aria-hidden="true" className="size-5 shrink-0 text-primary-text" />
             <div className="min-w-0 leading-tight">
               <p className="text-sm font-semibold text-foreground">Bank DSS</p>
               {!sidebarCollapsed && !isMobile && (
@@ -360,7 +360,7 @@ export default function AppLayout({ pipelineState }: AppLayoutProps) {
           <div className="flex min-w-0 items-center gap-3">
             {busy && (
               <span
-                className="flex max-w-56 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+                className="flex max-w-56 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary-text"
                 role="status"
               >
                 <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 animate-spin" />

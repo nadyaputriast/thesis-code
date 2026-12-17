@@ -16,6 +16,11 @@
     --color-sidebar-primary: var(--sidebar-primary);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar: var(--sidebar);
+    --color-chart-10: var(--chart-10);
+    --color-chart-9: var(--chart-9);
+    --color-chart-8: var(--chart-8);
+    --color-chart-7: var(--chart-7);
+    --color-chart-6: var(--chart-6);
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);
     --color-chart-3: var(--chart-3);
@@ -25,7 +30,11 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
     --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
+    --color-info: var(--info);
+    --color-info-foreground: var(--info-foreground);
     --color-warning: var(--warning);
     --color-warning-foreground: var(--warning-foreground);
     --color-accent-foreground: var(--accent-foreground);
@@ -35,7 +44,10 @@
     --color-secondary-foreground: var(--secondary-foreground);
     --color-secondary: var(--secondary);
     --color-primary-foreground: var(--primary-foreground);
+    --color-primary-hover: var(--primary-hover);
+    --color-primary-text: var(--primary-text);
     --color-primary: var(--primary);
+    --color-overlay: var(--overlay);
     --color-popover-foreground: var(--popover-foreground);
     --color-popover: var(--popover);
     --color-card-foreground: var(--card-foreground);
@@ -52,78 +64,121 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --success: oklch(0.527 0.154 150.069);
-    --warning: oklch(0.769 0.188 70.08);
-    --warning-foreground: oklch(0.408 0.123 38.172);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
+    /*
+     * Light theme — blue-tinted neutrals + EVA brand palette.
+     * Source: eva-design-color-shades.jpg
+     *   500s: Primary #3366FF · Success #7CE83A · Info #3DC8F7 · Warning #FCE344 · Danger #FF561E
+     *
+     * The 500 swatches are fills, not text colors. The foreground/text steps below
+     * use darker shades from the same ramps so they pass WCAG AA on light surfaces:
+     *   destructive = danger 700 (#BD3A0D, 5.56:1 on white; #FF561E is only 3.18:1)
+     *   success-foreground = success 800 (#2F6F00)
+     *   info-foreground = info 800 (#005E82)
+     *   warning-foreground = warning 800 (#574600)
+     */
+    --background: #FCFDFF;
+    --foreground: #151D2D;
+    --card: #FFFFFF;
+    --card-foreground: #151D2D;
+    --popover: #FFFFFF;
+    --popover-foreground: #151D2D;
+    --primary: #3366FF;
+    --primary-foreground: #FFFFFF;
+    --primary-hover: #2952CC;
+    --primary-text: #2952CC;
+    --secondary: #EBF0FB;
+    --secondary-foreground: #20376E;
+    --muted: #F1F4FB;
+    --muted-foreground: #60697B;
+    --accent: #E8EEFF;
+    --accent-foreground: #20376E;
+    --destructive: #BD3A0D;
+    --destructive-foreground: #FFFFFF;
+    --success: #7CE83A;
+    --success-foreground: #2F6F00;
+    --info: #3DC8F7;
+    --info-foreground: #005E82;
+    --warning: #FCE344;
+    --warning-foreground: #574600;
+    --border: #D9DEE8;
+    --input: #D9DEE8;
+    --ring: #3366FF;
+    --overlay: rgb(15 23 42 / 0.5);
+    --shadow-color: rgb(15 23 42 / 0.06);
+    --chart-1: #3366FF;
+    --chart-2: #3DC8F7;
+    --chart-3: #4BA100;
+    --chart-4: #C9A800;
+    --chart-5: #FF561E;
+    --chart-6: #6D28D9;
+    --chart-7: #BE185D;
+    --chart-8: #4D7C0F;
+    --chart-9: #475569;
+    --chart-10: #A16207;
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar: #F7F9FF;
+    --sidebar-foreground: #151D2D;
+    --sidebar-primary: #3366FF;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #E8EEFF;
+    --sidebar-accent-foreground: #20376E;
+    --sidebar-border: #D9DEE8;
+    --sidebar-ring: #3366FF;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --success: oklch(0.696 0.17 162.48);
-    --warning: oklch(0.828 0.189 84.429);
-    --warning-foreground: oklch(0.879 0.169 91.605);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    /*
+     * Dark theme — deep navy surfaces + the same EVA palette.
+     * Primary stays #3366FF for fills; --primary-text is a lighter blue because
+     * #3366FF on a dark surface is only ~3.8:1 (fails AA for normal text).
+     */
+    --background: #0B1020;
+    --foreground: #E6ECFA;
+    --card: #111A2E;
+    --card-foreground: #E6ECFA;
+    --popover: #111A2E;
+    --popover-foreground: #E6ECFA;
+    --primary: #3366FF;
+    --primary-foreground: #FFFFFF;
+    --primary-hover: #2952CC;
+    --primary-text: #8FADFF;
+    --secondary: #1A2540;
+    --secondary-foreground: #D6E0F5;
+    --muted: #151F36;
+    --muted-foreground: #9AA8C7;
+    --accent: #1B2A4A;
+    --accent-foreground: #C9D8FF;
+    --destructive: #FF7A5C;
+    --destructive-foreground: #0B1020;
+    --success: #7CE83A;
+    --success-foreground: #B6F09C;
+    --info: #3DC8F7;
+    --info-foreground: #A5E8FF;
+    --warning: #FCE344;
+    --warning-foreground: #F8E27A;
+    --border: #24314F;
+    --input: #2A3858;
+    --ring: #8FADFF;
+    --overlay: rgb(2 6 23 / 0.7);
+    --shadow-color: rgb(0 0 0 / 0.45);
+    --chart-1: #8FADFF;
+    --chart-2: #3DC8F7;
+    --chart-3: #7CE83A;
+    --chart-4: #FCE344;
+    --chart-5: #FF7A5C;
+    --chart-6: #B79CFF;
+    --chart-7: #F472B6;
+    --chart-8: #A3C95A;
+    --chart-9: #94A3B8;
+    --chart-10: #E0B04A;
+    --sidebar: #0E1526;
+    --sidebar-foreground: #E6ECFA;
+    --sidebar-primary: #3366FF;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #1B2A4A;
+    --sidebar-accent-foreground: #C9D8FF;
+    --sidebar-border: #24314F;
+    --sidebar-ring: #8FADFF;
 }
 
 @layer base {

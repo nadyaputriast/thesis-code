@@ -429,7 +429,7 @@ function ConsistencyBadge({ cr }: { cr: number }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-        ok ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
+        ok ? 'bg-success/10 text-success-foreground' : 'bg-destructive/10 text-destructive'
       }`}
     >
       {ok
@@ -445,7 +445,7 @@ function OverallConsistencyBadge({ levels }: { levels: FahpConsistencyLevel[] })
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-        ok ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
+        ok ? 'bg-success/10 text-success-foreground' : 'bg-warning/10 text-warning-foreground'
       }`}
     >
       {ok
@@ -489,7 +489,7 @@ function LevelCard({
         {criteria.length >= 2 ? (
           <ConsistencyBadge cr={cr} />
         ) : (
-          <span className="rounded-full bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+          <span className="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning-foreground">
             butuh minimal 2 kriteria
           </span>
         )}
@@ -534,7 +534,7 @@ function LevelCard({
                   <input
                     aria-label={`${first.display} dibandingkan ${second.display}`}
                     aria-valuetext={judgment}
-                    className="h-2 w-full cursor-pointer accent-blue-700 disabled:cursor-not-allowed"
+                    className="h-2 w-full cursor-pointer accent-primary disabled:cursor-not-allowed"
                     disabled={disabled}
                     max={9}
                     min={-9}
@@ -600,8 +600,8 @@ function NodeLabelInput({
     <span className="flex min-w-0 flex-wrap items-center gap-2">
       <input
         aria-label="Label kriteria"
-        className={`h-8 w-56 max-w-full rounded-md border px-2 text-sm text-foreground outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100 ${
-          labelError ? 'border-red-400' : 'border-input'
+        className={`h-8 w-56 max-w-full rounded-md border px-2 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 ${
+          labelError ? 'border-destructive' : 'border-input'
         } disabled:bg-muted`}
         disabled={disabled}
         onBlur={commit}
@@ -619,7 +619,7 @@ function NodeLabelInput({
         title="Label ini dikirim apa adanya ke backend dan menjadi kunci vektor bobot."
         value={draft}
       />
-      {labelError && <span className="text-xs text-red-600 dark:text-red-400">{labelError}</span>}
+      {labelError && <span className="text-xs text-destructive">{labelError}</span>}
     </span>
   )
 }
@@ -667,7 +667,7 @@ function TreeRow({
       <div
         className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 transition-colors ${
           isRoot
-            ? 'border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40'
+            ? 'border-primary/30 bg-accent'
             : isGroup
               ? 'border-border bg-card hover:border-input'
               : 'border-border bg-muted'
@@ -724,7 +724,7 @@ function TreeRow({
               {node.children.length} anak
             </span>
             {node.children.length === 1 && (
-              <span className="rounded-full bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+              <span className="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning-foreground">
                 butuh minimal 2 anak
               </span>
             )}
@@ -737,7 +737,7 @@ function TreeRow({
 
         {showWeight && (
           <span
-            className="rounded-full bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300"
+            className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-primary-text"
             title={
               isGroup
                 ? "Jumlah bobot global kriteria daun di bawah grup ini"
@@ -760,7 +760,7 @@ function TreeRow({
             </button>
             {parent && (
               <button
-                className="rounded border border-red-200 dark:border-red-900 bg-card px-2 py-1 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:bg-red-950/40 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded border border-destructive/30 bg-card px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={disabled}
                 onClick={() => {
                   if (
@@ -1167,14 +1167,14 @@ function FahpWorkspace({
             </ul>
 
             {validationError && (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 {validationError}
               </p>
             )}
 
             {!matchesVikorDefaults && (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 Label daun ini bukan delapan label default. Hasil FAHP tetap valid, tetapi
                 matriks keputusan default VIKOR memiliki kolom tetap, sehingga halaman VIKOR
@@ -1226,12 +1226,12 @@ function FahpWorkspace({
             </p>
 
             {validationError ? (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 Perbaiki hierarki di atas sebelum menghitung: {validationError}
               </p>
             ) : !allConsistent ? (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 Setidaknya satu tingkat melebihi CR 0.1. Perbaiki tingkat yang berwarna merah
                 di atas; server akan menolak pengiriman ini.
@@ -1240,7 +1240,7 @@ function FahpWorkspace({
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button
-                className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!canSubmit}
                 onClick={calculate}
                 type="button"
@@ -1309,7 +1309,7 @@ function FahpWorkspace({
                     <div className="flex items-center gap-2" key={`bar-${entry.label}`}>
                       <span className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
                         <span
-                          className="block h-full rounded-full bg-blue-600"
+                          className="block h-full rounded-full bg-primary"
                           style={{ width: `${maxWeight > 0 ? (entry.weight / maxWeight) * 100 : 0}%` }}
                         />
                       </span>
@@ -1339,7 +1339,7 @@ function FahpWorkspace({
                       levelTitle(level),
                       log.n,
                       <span
-                        className={log.CR <= CR_THRESHOLD ? 'font-mono text-emerald-700 dark:text-emerald-300' : 'font-mono text-red-700 dark:text-red-300'}
+                        className={log.CR <= CR_THRESHOLD ? 'font-mono text-success-foreground' : 'font-mono text-destructive'}
                         key={`cr-${level}`}
                       >
                         {format(log.CR)}
@@ -1428,7 +1428,7 @@ function FahpWorkspace({
                 </p>
 
                 {!resultMatchesVikor && (
-                  <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+                  <p className="mt-3 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
                     <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                     Hasil ini memakai label daun kustom ({result.criteria_labels.join(', ')}).
                     Matriks keputusan default VIKOR memiliki delapan kolom tetap, sehingga halaman
@@ -1440,7 +1440,7 @@ function FahpWorkspace({
                 <div className="mt-4 flex flex-wrap gap-3">
                   {resultMatchesVikor && !busy ? (
                     <Link
-                      className="inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+                      className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
                       to="/vikor"
                     >
                       Lanjut ke VIKOR
@@ -1516,7 +1516,7 @@ export default function FahpPage() {
             lagi. ID sesi yang sudah kedaluwarsa telah dihapus.
           </p>
           <Link
-            className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             to="/upload"
           >
             Unggah file lagi
@@ -1529,7 +1529,7 @@ export default function FahpPage() {
             menyimpan data mentah dan semua hasil turunannya.
           </p>
           <Link
-            className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             to="/upload"
           >
             Ke halaman unggah

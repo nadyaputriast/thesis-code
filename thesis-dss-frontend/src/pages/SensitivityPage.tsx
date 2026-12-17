@@ -42,13 +42,14 @@ function cellKey(v: number, beta: number): string {
 }
 
 /**
- * Spearman rho mapped to a readable heatmap: -1 red, 0 yellow, +1 green.
+ * Spearman rho mapped to a readable, theme-aware heatmap:
+ * -1 destructive, 0 neutral, +1 success.
  * The color shows how much of the FULL ranking survives, not just the top.
  */
 function rhoColor(rho: number): string {
   const clamped = Math.max(-1, Math.min(1, Number.isFinite(rho) ? rho : 0))
-  const hue = ((clamped + 1) / 2) * 120
-  return `hsl(${hue} 70% 82%)`
+  const tone = clamped >= 0 ? 'var(--success)' : 'var(--destructive)'
+  return `color-mix(in oklab, ${tone} ${Math.round(Math.abs(clamped) * 40)}%, var(--muted))`
 }
 
 type UiError = { message: string; code: string | null; status: number }
@@ -258,7 +259,7 @@ function SensitivityWorkspace({
             Belum ada hasil VIKOR untuk sesi ini, jadi belum ada yang dapat digambarkan.
           </p>
           <Link
-            className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             to="/vikor"
           >
             Jalankan peringkat VIKOR
@@ -289,7 +290,7 @@ function SensitivityWorkspace({
                     aria-pressed={selected}
                     className={`rounded-md border px-3 py-2 text-sm font-medium ${
                       selected
-                        ? 'border-blue-700 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
+                        ? 'border-primary bg-accent text-accent-foreground'
                         : 'border-input bg-card text-foreground hover:bg-muted'
                     }`}
                     key={cluster.cluster_index}
@@ -402,7 +403,7 @@ function SensitivityWorkspace({
                             >
                               {labelFor(index)}
                               {isReference && (
-                                <span className="ml-2 rounded-full bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-300">
+                                <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium text-primary-text">
                                   referensi #1
                                 </span>
                               )}
@@ -415,7 +416,7 @@ function SensitivityWorkspace({
                           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
                             <div
                               className={`h-full rounded-full ${
-                                isReference ? 'bg-emerald-500' : 'bg-blue-500'
+                                isReference ? 'bg-success' : 'bg-primary'
                               }`}
                               style={{ width: `${(count / report.cells.length) * 100}%` }}
                             />
@@ -520,7 +521,7 @@ function SensitivityWorkspace({
                                     aria-label={description}
                                     className={`relative size-9 rounded-sm border transition ${
                                       isSelected
-                                        ? 'border-blue-700 ring-2 ring-blue-300'
+                                        ? 'border-primary ring-2 ring-primary/40'
                                         : 'border-transparent hover:border-ring'
                                     }`}
                                     onClick={() => setSelectedCellKey(key)}
@@ -534,7 +535,7 @@ function SensitivityWorkspace({
                                       </span>
                                     )}
                                     {isBaseline && (
-                                      <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-blue-800" />
+                                      <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary" />
                                     )}
                                   </button>
                                 </td>
@@ -553,7 +554,7 @@ function SensitivityWorkspace({
                         className="h-3 w-32 rounded-full"
                         style={{
                           background:
-                            'linear-gradient(to right, hsl(0 70% 82%), hsl(60 70% 82%), hsl(120 70% 82%))',
+                            'linear-gradient(to right, color-mix(in oklab, var(--destructive) 40%, var(--muted)), var(--muted), color-mix(in oklab, var(--success) 40%, var(--muted)))',
                         }}
                       />
                       <span>−1 (terbalik)</span>
@@ -564,7 +565,7 @@ function SensitivityWorkspace({
                     </span>
                     <span>× = peringkat #1 berubah</span>
                     <span className="flex items-center gap-1.5">
-                      <span className="size-2 rounded-full bg-blue-800" /> sel referensi
+                      <span className="size-2 rounded-full bg-primary" /> sel referensi
                     </span>
                   </div>
 
@@ -675,7 +676,7 @@ export default function SensitivityPage() {
             lagi. ID sesi yang sudah kedaluwarsa telah dihapus.
           </p>
           <Link
-            className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             to="/upload"
           >
             Unggah file lagi
@@ -688,7 +689,7 @@ export default function SensitivityPage() {
             dahulu, lalu jalankan clustering, FAHP, dan VIKOR untuk sesi tersebut.
           </p>
           <Link
-            className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             to="/upload"
           >
             Ke halaman unggah

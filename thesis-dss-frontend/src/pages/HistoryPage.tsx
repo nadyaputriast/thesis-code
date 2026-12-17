@@ -96,7 +96,7 @@ export default function HistoryPage() {
   return (
     <>
       <PageHeading title="Riwayat analisis" description="Tinjau dan kelola analisis tersimpan untuk perusahaan Anda.">
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700" disabled={busy} onClick={() => void loadRuns()} type="button">
+        <button className="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted" disabled={busy} onClick={() => void loadRuns()} type="button">
           {busy ? 'Menyegarkan…' : 'Segarkan'}
         </button>
       </PageHeading>
@@ -104,7 +104,7 @@ export default function HistoryPage() {
       <Panel title={`Proses tersimpan · ${runs.length}`}>
         <DataTable
           headers={['ID Proses', 'Disimpan', 'Model', 'Cluster', 'Pelanggan', 'Catatan', 'Aksi']}
-          rowClassName={(index) => runs[index]?.run_id === detail?.run.run_id ? 'bg-blue-50/60 dark:bg-blue-950/30' : undefined}
+          rowClassName={(index) => runs[index]?.run_id === detail?.run.run_id ? 'bg-accent' : undefined}
           rows={runs.map((run) => {
             const isActive = detail?.run.run_id === run.run_id
             return [
@@ -116,13 +116,13 @@ export default function HistoryPage() {
               run.notes || '—',
               <span className="flex items-center gap-3" key="actions">
                 <button
-                  className={`text-blue-700 hover:underline font-medium ${isActive ? 'text-blue-800 dark:text-blue-400' : ''}`}
+                  className={`text-primary-text hover:underline font-medium ${isActive ? 'text-accent-foreground' : ''}`}
                   onClick={() => void viewRun(run.run_id)}
                   type="button"
                 >
                   {isActive ? 'Sedang dilihat' : 'Lihat'}
                 </button>
-                <button className="text-red-700 hover:underline dark:text-red-400" onClick={() => void deleteRun(run.run_id)} type="button">Hapus</button>
+                <button className="text-destructive hover:underline text-destructive" onClick={() => void deleteRun(run.run_id)} type="button">Hapus</button>
               </span>,
             ]
           })}
@@ -132,12 +132,12 @@ export default function HistoryPage() {
         <div className="mt-5 space-y-5" ref={detailRef}>
           <Panel title={`Detail proses · ${detail.run.run_id}`}>
             <dl className="grid gap-4 sm:grid-cols-3">
-              <div><dt className="text-xs text-slate-500 dark:text-slate-400">Silhouette</dt><dd className="font-mono">{detail.run.winning_silhouette?.toFixed(4) ?? '—'}</dd></div>
-              <div><dt className="text-xs text-slate-500 dark:text-slate-400">Catatan tersimpan</dt><dd>{detail.run.notes || '—'}</dd></div>
-              <div><dt className="text-xs text-slate-500 dark:text-slate-400">Cluster tersimpan</dt><dd className="font-mono">{detail.clusters.length}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Silhouette</dt><dd className="font-mono">{detail.run.winning_silhouette?.toFixed(4) ?? '—'}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Catatan tersimpan</dt><dd>{detail.run.notes || '—'}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Cluster tersimpan</dt><dd className="font-mono">{detail.clusters.length}</dd></div>
             </dl>
-            <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4">
-              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <div className="mt-4 border-t border-border pt-4">
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Strategi Peringkat #1 per Cluster
               </p>
               <div className="flex flex-wrap gap-2">
@@ -148,14 +148,14 @@ export default function HistoryPage() {
                   return (
                     <div
                       key={cIdx}
-                      className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs"
+                      className="rounded-md border border-border bg-muted px-3 py-2 text-xs"
                     >
-                      <span className="font-semibold text-slate-900 dark:text-white">Cluster {cIdx + 1}:</span>{' '}
-                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                      <span className="font-semibold text-foreground">Cluster {cIdx + 1}:</span>{' '}
+                      <span className="font-medium text-secondary-foreground">
                         {String(topRank?.strategy_label ?? '—')}
                       </span>
                       {topRank?.q_modified != null && typeof topRank.q_modified === 'number' && (
-                        <span className="ml-1.5 font-mono text-slate-500 dark:text-slate-400">
+                        <span className="ml-1.5 font-mono text-muted-foreground">
                           (Q: {topRank.q_modified.toFixed(4)})
                         </span>
                       )}
@@ -171,8 +171,8 @@ export default function HistoryPage() {
                 aria-pressed={activeTab === 'all'}
                 className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
                   activeTab === 'all'
-                    ? 'border-blue-700 bg-blue-50 text-blue-900 dark:border-blue-600 dark:bg-blue-950/40 dark:text-blue-300'
-                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/50'
+                    ? 'border-primary bg-accent text-accent-foreground'
+                    : 'border-border bg-card text-foreground hover:bg-muted'
                 }`}
                 onClick={() => setActiveTab('all')}
                 type="button"
@@ -187,8 +187,8 @@ export default function HistoryPage() {
                     aria-pressed={active}
                     className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
                       active
-                        ? 'border-blue-700 bg-blue-50 text-blue-900 dark:border-blue-600 dark:bg-blue-950/40 dark:text-blue-300'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/50'
+                        ? 'border-primary bg-accent text-accent-foreground'
+                        : 'border-border bg-card text-foreground hover:bg-muted'
                     }`}
                     onClick={() => setActiveTab(cIdx)}
                     type="button"
@@ -203,7 +203,7 @@ export default function HistoryPage() {
               rowClassName={(index) => {
                 const item = filteredRankings[index]
                 if (item && Number(item.rank) === 1) {
-                  return 'bg-blue-50/60 dark:bg-blue-950/30 font-medium'
+                  return 'bg-accent font-medium'
                 }
                 return undefined
               }}
@@ -211,13 +211,13 @@ export default function HistoryPage() {
                 const isTop = Number(item.rank) === 1
                 return [
                   String(Number(item.cluster_index) + 1),
-                  <span className={isTop ? 'font-semibold text-blue-800 dark:text-blue-400' : 'font-mono'} key="rank">
+                  <span className={isTop ? 'font-semibold text-accent-foreground' : 'font-mono'} key="rank">
                     {String(item.rank ?? '—')}
                   </span>,
                   <span key="strat" className="inline-flex items-center gap-2">
-                    <span className="font-medium text-slate-900 dark:text-white">{String(item.strategy_label ?? '—')}</span>
+                    <span className="font-medium text-foreground">{String(item.strategy_label ?? '—')}</span>
                     {isTop && (
-                      <span className="rounded-full bg-blue-100 dark:bg-blue-900/50 px-2 py-0.5 text-xs font-medium text-blue-800 dark:text-blue-300">
+                      <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
                         Rekomendasi #1
                       </span>
                     )}

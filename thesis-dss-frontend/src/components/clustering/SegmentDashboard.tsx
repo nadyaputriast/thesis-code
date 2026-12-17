@@ -33,7 +33,7 @@ import {
 // Heat tone classes using semantic colors that work in both light/dark mode
 const HEAT_TONES = [
   { min: 1.2, className: 'bg-primary text-primary-foreground' },
-  { min: 0.4, className: 'bg-primary/20 text-primary' },
+  { min: 0.4, className: 'bg-primary/20 text-primary-text' },
   { min: -0.4, className: 'bg-muted text-muted-foreground' },
   { min: -1.2, className: 'bg-destructive/20 text-destructive' },
   { min: -Infinity, className: 'bg-destructive text-destructive-foreground' },
@@ -94,22 +94,22 @@ type MatrixAxis = 'x' | 'y' | 'z'
 type AxisSelection = Record<MatrixAxis, number>
 
 const CLUSTER_COLORS = [
-  '#1d4ed8',
-  '#b91c1c',
-  '#047857',
-  '#b45309',
-  '#6d28d9',
-  '#0e7490',
-  '#be185d',
-  '#4d7c0f',
-  '#334155',
-  '#a16207',
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+  'var(--chart-6)',
+  'var(--chart-7)',
+  'var(--chart-8)',
+  'var(--chart-9)',
+  'var(--chart-10)',
 ] as const
 
 const AXIS_COLORS: Record<MatrixAxis, string> = {
-  x: '#2563eb',
-  y: '#059669',
-  z: '#d97706',
+  x: 'var(--chart-1)',
+  y: 'var(--chart-3)',
+  z: 'var(--chart-4)',
 }
 
 function featureIndex(features: readonly FeatureMeta[], name: string, fallback: number): number {
@@ -157,7 +157,7 @@ function normalizeAxis(value: number, lo: number, hi: number): number {
 
 function colorForFeature(value: number, min: number, max: number): string {
   const t = max === min ? 0.5 : Math.min(1, Math.max(0, (value - min) / (max - min)))
-  return `hsl(221 75% ${88 - 55 * t}%)`
+  return `color-mix(in oklab, var(--primary) ${Math.round(20 + t * 60)}%, var(--muted))`
 }
 
 /**
@@ -578,7 +578,7 @@ function SegmentMatrix3D({
           <span
             className="h-2.5 w-40 rounded-full"
             style={{
-              background: 'linear-gradient(to right, hsl(221 75% 88%), hsl(221 75% 33%))',
+              background: 'linear-gradient(to right, color-mix(in oklab, var(--primary) 20%, var(--muted)), color-mix(in oklab, var(--primary) 80%, var(--muted)))',
             }}
           />
           <span>{formatNumber(colorMax, 1)}</span>
@@ -622,7 +622,7 @@ function SegmentHeatmap({
     <Panel title={`Profil karakteristik tiap klaster (Rata-rata ${model})`}>
       <p className="mb-3 text-sm text-muted-foreground">
         Sel menunjukkan rata-rata segmen pada skala asli. Warna adalah posisi relatif terhadap
-        segmen lain: <span className="font-medium text-primary">biru = menguntungkan</span>,{' '}
+        segmen lain: <span className="font-medium text-primary-text">biru = menguntungkan</span>,{' '}
         <span className="font-medium text-destructive">merah = tidak menguntungkan</span>. Recency
         dibalik karena semakin sedikit hari sejak pembelian terakhir semakin baik.
       </p>

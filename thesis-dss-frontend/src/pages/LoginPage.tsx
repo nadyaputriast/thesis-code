@@ -43,7 +43,7 @@ const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <section className="w-full rounded-xl border border-border bg-card shadow-[0_12px_40px_rgba(15,23,42,0.06)]">
+    <section className="w-full rounded-xl border border-border bg-card shadow-[0_12px_40px_var(--shadow-color)]">
       {children}
     </section>
   )
@@ -52,7 +52,7 @@ function Card({ children }: { children: ReactNode }) {
 function Input({ className = '', ...props }: InputProps) {
   return (
     <input
-      className={`h-11 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-[#1e40af] focus:ring-2 focus:ring-[#1e40af]/15 disabled:cursor-not-allowed disabled:bg-muted ${className}`}
+      className={`h-11 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-muted ${className}`}
       {...props}
     />
   )
@@ -245,7 +245,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
       <div className="w-full max-w-md">
         <header className="mb-7 text-center">
-          <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-border bg-muted text-[#1e40af]">
+          <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-border bg-muted text-primary-text">
             <Landmark aria-hidden="true" className="size-5" strokeWidth={1.8} />
           </div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
@@ -269,7 +269,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
               <button
                 aria-controls="signin-panel"
                 aria-selected={activeTab === 'signin'}
-                className={`h-9 rounded text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af] ${activeTab === 'signin' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`h-9 rounded text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${activeTab === 'signin' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                 id="signin-tab"
                 onClick={() => changeTab('signin')}
                 role="tab"
@@ -280,7 +280,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
               <button
                 aria-controls="register-panel"
                 aria-selected={activeTab === 'register'}
-                className={`h-9 rounded text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af] ${activeTab === 'register' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`h-9 rounded text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${activeTab === 'register' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                 id="register-tab"
                 onClick={() => changeTab('register')}
                 role="tab"
@@ -315,7 +315,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 text-sm text-foreground transition hover:bg-muted">
                       <input
                         checked={registerMode === 'create'}
-                        className="size-4 accent-[#1e40af]"
+                        className="size-4 accent-primary"
                         name="register-mode"
                         onChange={() => changeRegisterMode('create')}
                         type="radio"
@@ -325,7 +325,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 text-sm text-foreground transition hover:bg-muted">
                       <input
                         checked={registerMode === 'join'}
-                        className="size-4 accent-[#1e40af]"
+                        className="size-4 accent-primary"
                         name="register-mode"
                         onChange={() => changeRegisterMode('join')}
                         type="radio"
@@ -338,7 +338,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 {registrationSuccess && activeTab === 'register' ? (
                   <section aria-live="polite" className="space-y-5">
                     <div>
-                      <div className="flex items-center gap-2 text-emerald-700">
+                      <div className="flex items-center gap-2 text-success-foreground">
                         <CircleCheck aria-hidden="true" className="size-5" />
                         <h3 className="font-semibold">Perusahaan berhasil dibuat</h3>
                       </div>
@@ -348,7 +348,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                       </p>
                     </div>
 
-                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
+                    <div className="rounded-lg border border-warning/40 bg-warning/10 p-4">
                       <p className="text-sm font-medium text-foreground">
                         Kode bergabung perusahaan Anda
                       </p>
@@ -363,7 +363,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                           variant="outline"
                         >
                           {joinCodeCopied ? (
-                            <Check aria-hidden="true" className="size-4 text-emerald-700" />
+                            <Check aria-hidden="true" className="size-4 text-success-foreground" />
                           ) : (
                             <Copy aria-hidden="true" className="size-4" />
                           )}
@@ -371,13 +371,13 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                         </Button>
                       </div>
                       {copyError && (
-                        <p className="mt-2 text-sm text-red-700" role="alert">
+                        <p className="mt-2 text-sm text-destructive" role="alert">
                           {copyError}
                         </p>
                       )}
                     </div>
 
-                    <p className="text-sm font-medium leading-relaxed text-red-700">
+                    <p className="text-sm font-medium leading-relaxed text-destructive">
                       ⚠ Simpan kode ini sekarang. Kode tidak akan ditampilkan lagi. Rekan tim
                       memerlukannya untuk bergabung ke perusahaan Anda.
                     </p>
@@ -385,7 +385,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     <label className="flex cursor-pointer items-start gap-3 text-sm text-foreground">
                       <input
                         checked={hasSavedJoinCode}
-                        className="mt-0.5 size-4 accent-[#1e40af]"
+                        className="mt-0.5 size-4 accent-primary"
                         onChange={(event) => setHasSavedJoinCode(event.target.checked)}
                         type="checkbox"
                       />
@@ -393,7 +393,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     </label>
 
                     <Button
-                      className="h-11 w-full rounded-md bg-[#1e40af] text-sm font-medium text-white hover:bg-[#1e3a8a]"
+                      className="h-11 w-full rounded-md bg-primary text-sm font-medium text-primary-foreground hover:bg-primary-hover"
                       disabled={!hasSavedJoinCode}
                       onClick={() => onLogin(registrationSuccess.session)}
                       type="button"
@@ -421,7 +421,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     />
                   </div>
                   {fieldErrors.email && (
-                    <p className="text-sm text-red-700" role="alert">{fieldErrors.email}</p>
+                    <p className="text-sm text-destructive" role="alert">{fieldErrors.email}</p>
                   )}
                   {activeTab === 'register' && (
                     <p className="text-xs leading-relaxed text-muted-foreground">
@@ -471,7 +471,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                         />
                       </div>
                       {fieldErrors.companyName && (
-                        <p className="text-sm text-red-700" role="alert">{fieldErrors.companyName}</p>
+                        <p className="text-sm text-destructive" role="alert">{fieldErrors.companyName}</p>
                       )}
                     </div>
                     ) : (
@@ -497,7 +497,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                           alamat email dari domain perusahaan yang sama (mis. @bankabc.com).
                         </p>
                         {fieldErrors.joinCode && (
-                          <p className="text-sm text-red-700" role="alert">{fieldErrors.joinCode}</p>
+                          <p className="text-sm text-destructive" role="alert">{fieldErrors.joinCode}</p>
                         )}
                       </div>
                     )}
@@ -523,7 +523,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 {error && (
                   <p
                     aria-live="polite"
-                    className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
+                    className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
                     role="alert"
                   >
                     {error}
@@ -531,7 +531,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 )}
 
                 <Button
-                  className="h-11 w-full rounded-md bg-[#1e40af] text-sm font-medium text-white hover:bg-[#1e3a8a]"
+                  className="h-11 w-full rounded-md bg-primary text-sm font-medium text-primary-foreground hover:bg-primary-hover"
                   disabled={isSubmitting}
                   type="submit"
                 >

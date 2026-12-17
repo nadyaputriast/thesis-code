@@ -126,18 +126,18 @@ function PrerequisiteItem({
   return (
     <div
       className={`rounded-md border px-3 py-3 ${
-        ok ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/40' : 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40'
+        ok ? 'border-success/30 bg-success/10' : 'border-warning/30 bg-warning/10'
       }`}
     >
       <div className="flex items-center gap-2">
         {ok
-          ? <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-600" />
-          : <AlertTriangle aria-hidden="true" className="size-4 text-amber-600" />}
+          ? <CheckCircle2 aria-hidden="true" className="size-4 text-success-foreground" />
+          : <AlertTriangle aria-hidden="true" className="size-4 text-warning-foreground" />}
         <span className="text-sm font-medium text-foreground">{title}</span>
       </div>
       <p className="mt-1 text-xs leading-5 text-muted-foreground">{detail}</p>
       {!ok && (
-        <Link className="mt-2 inline-flex text-xs font-medium text-blue-700 dark:text-blue-300 hover:underline" to={to}>
+        <Link className="mt-2 inline-flex text-xs font-medium text-primary-text hover:underline" to={to}>
           {action}
         </Link>
       )}
@@ -184,16 +184,16 @@ function RankingTable({ cluster }: { cluster: VikorClusterEvaluation }) {
             const isTop = entry.rank === 1
 
             return (
-              <tr className={isTop ? 'bg-blue-50/60 dark:bg-blue-950/30' : 'text-foreground'} key={entry.alternative_index}>
+              <tr className={isTop ? 'bg-accent' : 'text-foreground'} key={entry.alternative_index}>
                 <td className="px-3 py-2.5">
-                  <span className={isTop ? 'font-semibold text-blue-800 dark:text-blue-300' : 'font-mono'}>
+                  <span className={isTop ? 'font-semibold text-accent-foreground' : 'font-mono'}>
                     {entry.rank}
                   </span>
                 </td>
                 <td className="px-3 py-2.5">
                   <span className="font-medium text-foreground">{labelFor(entry.alternative_index)}</span>
                   {isTop && (
-                    <span className="ml-2 rounded-full bg-blue-100 dark:bg-blue-900/50 px-2 py-0.5 text-xs font-medium text-blue-800 dark:text-blue-300">
+                    <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
                       Q terendah
                     </span>
                   )}
@@ -204,7 +204,7 @@ function RankingTable({ cluster }: { cluster: VikorClusterEvaluation }) {
                 </td>
                 <td className="px-3 py-2.5">
                   {entry.is_valid_compromise ? (
-                    <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                    <span className="rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success-foreground">
                       Valid
                     </span>
                   ) : (
@@ -250,8 +250,8 @@ function TopStrategyCard({ cluster }: { cluster: VikorClusterEvaluation }) {
         }
 
   const toneClass = validity.tone === 'emerald'
-    ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40'
-    : 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40'
+    ? 'border-success/30 bg-success/10'
+    : 'border-warning/30 bg-warning/10'
 
   return (
     <div className={`rounded-md border px-4 py-3 ${toneClass}`}>
@@ -260,20 +260,20 @@ function TopStrategyCard({ cluster }: { cluster: VikorClusterEvaluation }) {
       </p>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <p className="text-lg font-semibold text-foreground">{label}</p>
-        <span className="rounded-full bg-blue-100 dark:bg-blue-900/50 px-2 py-0.5 text-xs font-medium text-blue-800 dark:text-blue-300">
+        <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
           Peringkat #1 · Q terendah
         </span>
       </div>
       <p
         className={`mt-2 text-sm font-medium ${
-          validity.tone === 'emerald' ? 'text-emerald-900 dark:text-emerald-200' : 'text-amber-900 dark:text-amber-200'
+          validity.tone === 'emerald' ? 'text-success-foreground' : 'text-warning-foreground'
         }`}
       >
         {validity.title}
       </p>
       <p
         className={`mt-0.5 text-xs leading-5 ${
-          validity.tone === 'emerald' ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-200'
+          validity.tone === 'emerald' ? 'text-success-foreground' : 'text-warning-foreground'
         }`}
       >
         {validity.detail}
@@ -307,7 +307,7 @@ function ClusterProfile({
             </div>
             <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-blue-600"
+                className="h-full rounded-full bg-primary"
                 style={{ width: `${clampPercent(value * 100)}%` }}
               />
             </div>
@@ -348,12 +348,12 @@ function StabilityPanel({
       </p>
 
       <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-muted">
-        <div className="bg-emerald-500" style={{ width: `${clampPercent(trsFull)}%` }} />
-        <div className="bg-amber-400" style={{ width: `${clampPercent(changed)}%` }} />
+              <div className="bg-success" style={{ width: `${clampPercent(trsFull)}%` }} />
+        <div className="bg-warning" style={{ width: `${clampPercent(changed)}%` }} />
       </div>
       <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs">
-        <span className="text-emerald-700 dark:text-emerald-300">{formatPercent(trsFull)} #1 tetap</span>
-        <span className="text-amber-700 dark:text-amber-300">{formatPercent(changed)} #1 berubah</span>
+        <span className="text-success-foreground">{formatPercent(trsFull)} #1 tetap</span>
+        <span className="text-warning-foreground">{formatPercent(changed)} #1 berubah</span>
       </div>
 
       <details className="mt-4 rounded-md border border-border px-3 py-2">
@@ -756,7 +756,7 @@ function VikorWorkspace({
             </p>
 
             {(!clustering || !fahp) && (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 Kedua prasyarat diperlukan. Jalankan langkah yang belum selesai di atas, lalu
                 muat ulang halaman ini jika lencana tidak berubah.
@@ -764,7 +764,7 @@ function VikorWorkspace({
             )}
 
             {fahp && !fahpCompatible && (
-              <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 Hasil FAHP tersimpan memakai label daun kustom, sedangkan matriks keputusan
                 default memiliki delapan kolom tetap. VIKOR akan menolak vektor bobot ini. Hitung
@@ -775,7 +775,7 @@ function VikorWorkspace({
 
             <div className="mt-4">
               <button
-                className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={busy || !canRun}
                 onClick={calculate}
                 type="button"
@@ -800,7 +800,7 @@ function VikorWorkspace({
                     : 'Dihitung dari hasil clustering dan FAHP saat ini.'}
                 </p>
                 {resultSource === 'cached' && (result.v == null || result.beta == null) && (
-                  <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                  <p className="mt-1 text-xs text-warning-foreground">
                     Hasil tersimpan ini dibuat sebelum skenario dasar dicatat. Nilai yang
                     tidak tersedia memakai bawaan v = {format(FALLBACK_BASE_V, 1)} dan β ={' '}
                     {format(FALLBACK_BASE_BETA, 1)}; hitung ulang VIKOR untuk memastikannya.
@@ -835,7 +835,7 @@ function VikorWorkspace({
                     </span>
                     <input
                       aria-label="v (bobot mayoritas)"
-                      className="mt-2 w-full cursor-pointer accent-blue-700"
+                      className="mt-2 w-full cursor-pointer accent-primary"
                       max={1}
                       min={0}
                       onChange={(event) => updateScenarioV(Number(event.target.value))}
@@ -851,7 +851,7 @@ function VikorWorkspace({
                     </span>
                     <input
                       aria-label="β (komponen cluster)"
-                      className="mt-2 w-full cursor-pointer accent-blue-700"
+                      className="mt-2 w-full cursor-pointer accent-primary"
                       max={1}
                       min={0}
                       onChange={(event) => updateScenarioBeta(Number(event.target.value))}
@@ -898,7 +898,7 @@ function VikorWorkspace({
                         aria-pressed={selected}
                         className={`rounded-md border px-3 py-2 text-left text-sm ${
                           selected
-                            ? 'border-blue-700 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
+                            ? 'border-primary bg-accent text-accent-foreground'
                             : 'border-input bg-card text-foreground hover:bg-muted'
                         }`}
                         key={cluster.cluster_index}
@@ -950,13 +950,13 @@ function VikorWorkspace({
                     <div
                       className={`rounded-md border px-4 py-3 ${
                         validSet.length === 1
-                          ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40'
-                          : 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40'
+                          ? 'border-success/30 bg-success/10'
+                          : 'border-warning/30 bg-warning/10'
                       }`}
                     >
                       <p
                         className={`text-sm font-semibold ${
-                          validSet.length === 1 ? 'text-emerald-900 dark:text-emerald-200' : 'text-amber-900 dark:text-amber-200'
+                          validSet.length === 1 ? 'text-success-foreground' : 'text-warning-foreground'
                         }`}
                       >
                         {validSet.length === 1
@@ -965,14 +965,14 @@ function VikorWorkspace({
                       </p>
                       <p
                         className={`mt-1 text-sm ${
-                          validSet.length === 1 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-200'
+                          validSet.length === 1 ? 'text-success-foreground' : 'text-warning-foreground'
                         }`}
                       >
                         {validLabels.join(' · ')}
                       </p>
                       <p
                         className={`mt-2 text-xs leading-5 ${
-                          validSet.length === 1 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+                          validSet.length === 1 ? 'text-success-foreground' : 'text-warning-foreground'
                         }`}
                       >
                         {validSet.length === 1
@@ -981,7 +981,7 @@ function VikorWorkspace({
                       </p>
                       <p
                         className={`mt-2 text-xs ${
-                          validSet.length === 1 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+                          validSet.length === 1 ? 'text-success-foreground' : 'text-warning-foreground'
                         }`}
                       >
                         Validitas diuji pada Q termodifikasi (v = {format(displayedV, 1)}, β ={' '}
@@ -1031,7 +1031,7 @@ function VikorWorkspace({
                         <span
                           aria-hidden="true"
                           className={`size-1.5 rounded-full ${
-                            isSelected ? 'bg-blue-700' : 'bg-transparent'
+                            isSelected ? 'bg-primary' : 'bg-transparent'
                           }`}
                         />
                         Cluster {cluster.cluster_index + 1}
@@ -1043,7 +1043,7 @@ function VikorWorkspace({
                       <button
                         aria-controls="vikor-cluster-detail"
                         aria-label={`Lihat detail cluster ${cluster.cluster_index + 1}`}
-                        className="text-xs font-medium text-blue-700 dark:text-blue-300 hover:underline"
+                        className="text-xs font-medium text-primary-text hover:underline"
                         key={`view-${cluster.cluster_index}`}
                         onClick={() => selectCluster(cluster.cluster_index, true)}
                         type="button"
@@ -1068,7 +1068,7 @@ function VikorWorkspace({
                 </p>
                 <div className="mt-4 flex flex-wrap gap-3">
                   <Link
-                    className="inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+                    className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
                     to="/sensitivity"
                   >
                     Buka analisis sensitivitas
@@ -1136,7 +1136,7 @@ export default function VikorPage() {
             lagi. ID sesi yang sudah kedaluwarsa telah dihapus.
           </p>
           <Link
-            className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             to="/upload"
           >
             Unggah file lagi
@@ -1149,7 +1149,7 @@ export default function VikorPage() {
             lalu jalankan clustering dan FAHP untuk sesi tersebut.
           </p>
           <Link
-            className="mt-4 inline-flex rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             to="/upload"
           >
             Ke halaman unggah

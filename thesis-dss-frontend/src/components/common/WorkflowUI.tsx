@@ -83,7 +83,7 @@ export function ErrorNotice({ message }: { message: string }) {
 
 export function SubmitButton({ busy, children }: { busy: boolean; children: ReactNode }) {
   return (
-    <Button className="rounded-md bg-primary text-primary-foreground hover:bg-primary/80" disabled={busy} type="submit">
+    <Button className="rounded-md bg-primary text-primary-foreground hover:bg-primary-hover" disabled={busy} type="submit">
       {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
       {children}
     </Button>

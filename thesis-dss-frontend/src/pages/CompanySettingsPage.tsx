@@ -45,7 +45,7 @@ export default function CompanySettingsPage() {
                   <p className="font-mono text-xl tracking-widest text-foreground">{company.join_code}</p>
                 </div>
                 <button className="inline-flex items-center gap-1 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground hover:bg-muted" onClick={copyJoinCode} type="button">
-                  {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+                  {copied ? <Check className="size-4 text-success-foreground" /> : <Copy className="size-4" />}
                   {copied ? 'Tersalin' : 'Salin kode'}
                 </button>
               </div>
@@ -61,7 +61,7 @@ export default function CompanySettingsPage() {
                 </span>,
                 member.email,
                 new Date(member.created_at).toLocaleDateString(),
-                member.is_you ? <span className="text-xs text-primary" key="you">Anda</span> : '',
+                member.is_you ? <span className="text-xs text-primary-text" key="you">Anda</span> : '',
               ])}
             />
           </Panel>
