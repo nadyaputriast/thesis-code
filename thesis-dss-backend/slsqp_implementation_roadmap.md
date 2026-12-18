@@ -1,6 +1,23 @@
 # SLSQP From-Scratch Implementation Roadmap
 ### Context: Modified Fuzzy LLSM weight extraction (Wang et al., 2008) for FAHP
 
+> **Implementation status: complete.** The plan below is retained as the methodological specification and design rationale. The implementation lives in `app/core/fahp/slsqp/`:
+>
+> | Phase | Implementation file | Primary test |
+> | --- | --- | --- |
+> | 1 — Linear algebra | `linarg_core.py` | `tests/core/test_slsqp_linarg.py` |
+> | 2 — Gradient + BFGS | `gradient.py`, `bfgs.py` | `tests/core/test_slsqp_optimizer_backbone.py` |
+> | 3 — QP subproblem | `qp_subproblem.py` | `tests/core/test_slsqp_qp_subproblem.py` |
+> | 4 — Line search | `line_search.py` | `tests/core/test_slsqp_line_search.py` |
+> | 5 — Master loop | `solver.py` | `tests/core/test_slsqp_solver.py` |
+> | 6 — Validation | `solver.py` + TFN data | `tests/core/test_slsqp_phase6_real_data.py` (manual script) |
+>
+> Implementation notes:
+> - The actual `solve_qp_subproblem` signature is `(B, grad, x, constraints, active_ineq=None)` and it uses `solve_equality_qp(B, grad, A, b)` for the KKT system; all Eq. 6.14 constraints are linear.
+> - The line search implements two modes: pure Armijo (without `constraints`) and a quadratic penalty merit function for constraint violations. This is the simplification described in Phase 4, not the Han-Powell L1 merit function.
+> - The implementation does not use `numpy.linalg`, `scipy`, or any other optimization library; NumPy is used only as an array container and for elementwise operations.
+> - Run the automated tests with `python -m pytest tests/core/test_slsqp_*.py` from `thesis-dss-backend/`. `test_slsqp_phase6_real_data.py` is a manual validation script, not an automated test.
+
 This document is a self-contained reference for implementing a **simplified, from-scratch SLSQP solver** to optimize the objective function in Equation 6.13 (Wang et al.'s Modified Fuzzy LLSM), subject to the 5 constraints in Equation 6.14. It is structured so it can be handed directly to an AI assistant or used as a personal checklist, with clear inputs/outputs at each stage.
 
 **Constraint on scope:** This is *not* a general-purpose, industrial-strength SLSQP. It is scoped specifically to a small problem (n = number of criteria/subcriteria being compared, typically 3–8), so simplifications that would be invalid for large-scale problems are acceptable here.

@@ -86,7 +86,7 @@ def main() -> None:
             except psycopg.errors.UndefinedTable as exc:
                 raise SystemExit(
                     "Postgres tables are missing. Apply the schema first:\n"
-                    "  npx supabase db push\n"
+                    "  npx supabase db push --remote\n"
                     "(or run supabase/migrations/20261217000000_initial_schema.sql manually)"
                 ) from exc
 

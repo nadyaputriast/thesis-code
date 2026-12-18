@@ -87,5 +87,5 @@ def assert_schema_ready() -> None:
     except psycopg.errors.UndefinedTable as exc:
         raise RuntimeError(
             "Database tables are missing. Apply the migrations first: "
-            "`npx supabase db push` (see supabase/migrations/)."
+            "`npx supabase db push --remote` (see supabase/migrations/)."
         ) from exc

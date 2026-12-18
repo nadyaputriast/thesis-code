@@ -38,8 +38,11 @@ For a backend hosted somewhere other than the Vite proxy target, create a
 VITE_API_BASE_URL=https://your-backend.example.com
 ```
 
-Leave this unset for local development with the built-in `/api` proxy.
-Restart the Vite development server after changing environment variables.
+Leave this unset (or empty) for local development with the built-in `/api`
+proxy. `.env.local` overrides `.env` and is ignored by Git. `VITE_API_BASE_URL`
+is read at build time, so restart the Vite development server after changing
+it; in production it is configured as a Vercel environment variable. Use the
+backend API origin without a trailing slash.
 
 ## Application routes
 
@@ -101,37 +104,56 @@ the same session.
 
 ```bash
 npm run lint
+npm test
+npm run test:watch
+npm run test:coverage
 npm run build
 npm run preview
 ```
 
 - `npm run lint` checks the frontend with ESLint.
+- `npm test` runs the Vitest suite once (jsdom environment); `test:watch` and
+  `test:coverage` are the interactive and coverage variants.
 - `npm run build` runs the TypeScript project build and creates the Vite
   production bundle in `dist/`.
 - `npm run preview` serves the built bundle locally for a production-build
   check.
 
+Tests stub `fetch` with relative `/api/...` paths. `vitest.config.ts` sets a
+separate `envDir` (`src/test`) so a developer's local `.env`/`.env.local`
+cannot leak `VITE_API_BASE_URL` into the test run and make requests absolute.
+The CI workflow (`.github/workflows/frontend-ci.yml`) runs lint (currently
+non-blocking due to known pre-existing warnings), tests, and a production
+build with a placeholder API URL.
+
 ## Main source layout
 
 ```text
 src/
+  assets/                   Static images
   components/
-    common/     Shared workflow UI
-    layout/     Authenticated application layout and navigation
-    ui/         UI primitives
-  lib/          API client and authentication helpers
-  pages/        Login and DSS workflow pages
-  App.tsx       Route definitions and authentication guard
-  main.tsx      React entry point and BrowserRouter
+    clustering/             SegmentDashboard (cluster/profile visualizations)
+    common/                 PipelineProgress, PipelineStepper, shared workflow UI
+    layout/                 AppLayout, ThemeProvider, UploadWorkflowProvider, upload workflow state
+    ui/                     UI primitives (avatar, button, dropdown-menu, tooltip)
+  lib/                      API client, auth helpers, criteria/segment helpers, busy lock
+  pages/                    Login and DSS workflow pages (+ colocated *.test.tsx files)
+  test/                     Vitest setup and test-only environment directory
+  App.tsx                   Route definitions and authentication guard
+  App.css, index.css        Application and Tailwind styles
+  main.tsx                  React entry point, BrowserRouter, ThemeProvider
 ```
 
 ## Configuration and deployment notes
 
-- The default local API proxy target is configured in `vite.config.ts`.
+- The default local API proxy target is configured in `vite.config.ts`
+  (`/api` -> `http://localhost:8000`).
 - `VITE_API_BASE_URL` is a build-time public URL, not a place for secrets.
 - Configure the backend's `CORS_ORIGINS` to allow the deployed frontend
-  origin.
+  origin exactly; production rejects non-HTTPS or localhost origins.
 - The frontend stores JWTs in browser `localStorage`. This is a practical
   thesis-app choice, not a substitute for a production security review.
 - Serve the production build over HTTPS and use a backend configured for the
   production environment before handling sensitive information.
+- Production deployment is handled by `.github/workflows/frontend-deploy.yml`
+  and Vercel; see [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md).
