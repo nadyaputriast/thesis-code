@@ -4,6 +4,10 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  // Tests stub fetch with relative `/api/...` paths. Do not let a developer's
+  // local `.env` (e.g. VITE_API_BASE_URL=http://localhost:8000) leak into the
+  // test run and make the app send absolute URLs instead.
+  envDir: fileURLToPath(new URL('./src/test', import.meta.url)),
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

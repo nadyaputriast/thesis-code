@@ -480,7 +480,7 @@ describe('ClusteringPage cached result', () => {
     expect(screen.getByRole('heading', { name: 'Analisis data eksploratif' })).toBeInTheDocument()
     expect(
       screen.getByRole('heading', {
-        name: 'Langkah 2 · Perbandingan evaluasi jumlah klaster (k = 3–8)',
+        name: 'Langkah 2 · Perbandingan evaluasi jumlah klaster',
       }),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Validasi model terpilih' })).toBeInTheDocument()
