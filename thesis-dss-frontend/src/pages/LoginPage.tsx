@@ -556,7 +556,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
 
         <footer className="mt-5 flex items-center justify-between text-xs text-muted-foreground">
           <span>Pendukung keputusan pemasaran</span>
-          <span className="font-mono tracking-wide">DSS / 01</span>
+          <span>© 2026. Developed for Nadya's Thesis</span>
         </footer>
       </div>
     </main>

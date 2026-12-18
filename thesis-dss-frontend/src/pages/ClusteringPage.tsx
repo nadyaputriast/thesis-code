@@ -1276,7 +1276,7 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
         </div>
       </div>
 
-      <div className="rounded-md border border-info/30 bg-info/10 px-4 py-3 text-sm leading-6 text-info-foreground">
+      <div className="mt-4 rounded-md border border-info/30 bg-info/10 px-4 py-3 text-sm leading-6 text-info-foreground">
         <p className="font-semibold">Yang perlu diperhatikan</p>
         <p className="mt-1">
           Kemiringan yang kuat menjelaskan mengapa suatu fitur mungkin memerlukan log1p. Korelasi
@@ -1285,12 +1285,6 @@ function DataProfilePanel({ result }: { result: ClusteringResult }) {
           menjadi acuan Recency, sehingga rentang yang pendek membuat Recency kurang bermakna.
         </p>
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        Angka-angka ini dihitung sekali di backend dari matriks <code>X_raw</code> yang sama yang
-        dipakai tahap clustering. Panel ini hanya-baca; panel ini tidak membuat pipeline EDA kedua
-        yang bisa menyimpang dari input clustering.
-      </p>
     </Panel>
   )
 }
@@ -1382,7 +1376,7 @@ function ModelSelectionPanel({ result }: { result: ClusteringResult }) {
   })
 
   return (
-    <Panel title="Langkah 2 · Perbandingan evaluasi jumlah klaster (k = 3–8)">
+    <Panel title="Langkah 2 · Perbandingan evaluasi jumlah klaster">
       <div className="space-y-2 text-sm text-muted-foreground">
         <p>
           <span className="font-semibold text-foreground">Silhouette memilih keduanya.</span> Metrik
@@ -1528,8 +1522,7 @@ function FeatureSample({ result }: { result: ClusteringResult }) {
   return (
     <Panel title="Sampel fitur (mentah, sebelum transformasi)">
       <SectionIntro>
-        Pertama {preview.length} pelanggan dalam urutan agregasi, ditampilkan agar angkanya lebih
-        konkret. Ini adalah nilai sebelum transformasi dalam satuan asli.
+        Pertama {preview.length} pelanggan dalam urutan agregasi, ditampilkan agar angkanya lebih konkret.
       </SectionIntro>
       <DataTable
         headers={[
@@ -2169,7 +2162,7 @@ function SessionWorkspace({
           </div>
 
           <CollapsiblePanel
-            description="Log pembersihan data, distribusi fitur, korelasi, dan evaluasi jumlah klaster (k = 3–8)."
+            description="Log pembersihan data, distribusi fitur, korelasi, dan evaluasi jumlah klaster."
             title="Detail statistik & validasi model"
           >
             <FeatureDictionary referenceDate={referenceDate} />
