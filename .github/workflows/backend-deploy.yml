@@ -33,7 +33,7 @@ jobs:
       image: ${{ steps.meta.outputs.image }}
       tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: meta
         run: |
           echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/thesis-dss-backend" >> "$GITHUB_OUTPUT"
@@ -71,7 +71,7 @@ jobs:
       VPS_PORT: ${{ secrets.VPS_PORT }}
       IMAGE_TAG: ${{ needs.build.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Configure SSH
         env:
