@@ -1,0 +1,11 @@
+# HTTPS certificates are issued and renewed automatically by Caddy.
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# MAX_UPLOAD_MB is 50 in the API; leave headroom for multipart overhead.
+	request_body {
+		max_size 60MB
+	}
+
+	reverse_proxy api:8000
+}

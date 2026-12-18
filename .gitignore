@@ -5,3 +5,7 @@ spending_data.csv
 # Local environment files at the repository root.
 .env
 .env.local
+
+# Server-side deploy secrets
+deploy/app.env
+deploy/.env

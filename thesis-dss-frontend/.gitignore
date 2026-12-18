@@ -28,3 +28,7 @@ coverage
 .env
 .env.*
 !.env.example
+
+# Vercel CLI link (contains org/project ids)
+.vercel
+.env*
