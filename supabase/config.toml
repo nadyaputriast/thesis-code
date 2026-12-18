@@ -1,0 +1,5 @@
+# Minimal Supabase CLI config. Migrations live in supabase/migrations/.
+project_id = "thesis-dss"
+
+[db]
+major_version = 17

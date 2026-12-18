@@ -16,12 +16,12 @@ What is NOT persisted:
 
 import os
 import secrets
-import sqlite3
 import uuid
 from collections import Counter
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+from app.db import connection
 
 # Join codes: no 0/O/1/I so they survive being read aloud or retyped.
 _JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -35,27 +35,23 @@ _DEFAULT_DB_PATH = os.path.join(os.getcwd(), "analysis_history.db")
 DB_PATH = os.getenv("ANALYSIS_DB_PATH", _DEFAULT_DB_PATH)
 
 
-@contextmanager
 def _connect():
-    """Yield a SQLite connection with row-factory and rollback semantics."""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+    """Postgres when DATABASE_URL is set, otherwise SQLite at DB_PATH."""
+    return connection.connect(DB_PATH)
 
 
 def init_db() -> None:
     """
     Create tables if they don't exist. Idempotent -- safe to call on
     every app startup (see main.py's lifespan handler).
+
+    On Postgres the schema comes from supabase/migrations/, so this only
+    verifies that the migrations have been applied.
     """
+    if connection.is_postgres():
+        connection.assert_schema_ready()
+        return
+
     with _connect() as conn:
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS companies (
@@ -155,23 +151,23 @@ def create_company(company_name: str, email_domain: Optional[str] = None) -> Dic
     try:
         with _connect() as conn:
             exists = conn.execute(
-                "SELECT 1 FROM companies WHERE company_name = ? COLLATE NOCASE",
+                "SELECT 1 FROM companies WHERE lower(company_name) = lower(?)",
                 (name,),
             ).fetchone()
             if exists:
                 raise ValueError(f"Company name '{name}' is already taken.")
             cur = conn.execute(
                 "INSERT INTO companies (company_name, join_code, email_domain, created_at) "
-                "VALUES (?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?) RETURNING company_id",
                 (name, join_code, email_domain,
                  datetime.now(timezone.utc).isoformat(timespec="seconds")),
             )
             return {
-                "company_id": int(cur.lastrowid),
+                "company_id": int(cur.fetchone()["company_id"]),
                 "company_name": name,
                 "join_code": join_code,
             }
-    except sqlite3.IntegrityError:
+    except connection.integrity_errors():
         # lost a race on the UNIQUE name (or, astronomically unlikely, the code)
         raise ValueError(f"Company name '{name}' is already taken.")
 

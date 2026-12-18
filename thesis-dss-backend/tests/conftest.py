@@ -16,6 +16,9 @@ import os
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-" + "x" * 40)
 os.environ.setdefault("ENVIRONMENT", "development")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:5173")
+# Always run the suite on SQLite, even if the developer's .env points at
+# Supabase (load_dotenv never overrides a variable that is already set).
+os.environ["DATABASE_URL"] = ""
 
 import pytest
 import numpy as np

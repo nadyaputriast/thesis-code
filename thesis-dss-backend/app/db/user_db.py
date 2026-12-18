@@ -13,12 +13,11 @@ init_db() here is idempotent and safe to call alongside
 analysis_db.init_db() at startup.
 """
 
-import sqlite3
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from app.core.auth.security import hash_password, verify_password, verify_dummy
+from app.db import connection
 
 
 _DEFAULT_DB_PATH = None  # resolved lazily from analysis_db
@@ -29,19 +28,8 @@ def _get_db_path() -> str:
     return analysis_db.DB_PATH
 
 
-@contextmanager
 def _connect():
-    conn = sqlite3.connect(_get_db_path())
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+    return connection.connect(_get_db_path())
 
 
 def init_db() -> None:
@@ -50,6 +38,9 @@ def init_db() -> None:
     Depends on `companies` from analysis_db.init_db() -- call
     analysis_db.init_db() FIRST.
     """
+    if connection.is_postgres():
+        return  # schema is owned by supabase/migrations/
+
     with _connect() as conn:
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS users (
@@ -116,7 +107,7 @@ def create_user(
 
     with _connect() as conn:
         existing = conn.execute(
-            "SELECT user_id FROM users WHERE email = ? COLLATE NOCASE",
+            "SELECT user_id FROM users WHERE lower(email) = lower(?)",
             (email,),
         ).fetchone()
         if existing is not None:
@@ -127,6 +118,7 @@ def create_user(
             INSERT INTO users
             (email, password_hash, company_id, display_name, created_at)
             VALUES (?, ?, ?, ?, ?)
+            RETURNING user_id
             """,
             (
                 email,
@@ -136,14 +128,14 @@ def create_user(
                 datetime.now(timezone.utc).isoformat(timespec="seconds"),
             ),
         )
-        return int(cur.lastrowid)
+        return int(cur.fetchone()["user_id"])
 
 
 def email_exists(email: str) -> bool:
     email = email.strip().lower()
     with _connect() as conn:
         row = conn.execute(
-            "SELECT 1 FROM users WHERE email = ? COLLATE NOCASE", (email,)
+            "SELECT 1 FROM users WHERE lower(email) = lower(?)", (email,)
         ).fetchone()
     return row is not None
 
@@ -161,7 +153,7 @@ def authenticate(email: str, password: str) -> Optional[Dict[str, Any]]:
 
     with _connect() as conn:
         row = conn.execute(
-            "SELECT * FROM users WHERE email = ? COLLATE NOCASE",
+            "SELECT * FROM users WHERE lower(email) = lower(?)",
             (email,),
         ).fetchone()
 

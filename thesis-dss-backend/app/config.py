@@ -113,6 +113,8 @@ class Settings:
             "TRANSACTION_TYPE_MODE", "include"
         ).strip().lower()
 
+        self.DATABASE_URL: str = os.getenv("DATABASE_URL", "").strip()
+
         self._validate()
     
     def _validate(self) -> None:

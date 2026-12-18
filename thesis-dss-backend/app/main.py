@@ -58,6 +58,11 @@ async def _periodic_session_cleanup(interval_seconds: int = 300):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if settings.ENVIRONMENT == "production" and not settings.DATABASE_URL:
+        raise RuntimeError(
+            "ENVIRONMENT=production but DATABASE_URL is not set. Refusing to "
+            "fall back to a local SQLite file that would be lost on redeploy."
+        )
     init_analysis_db()   # must run first: users.company_id references companies
     init_user_db()
     cleanup_task = asyncio.create_task(_periodic_session_cleanup())

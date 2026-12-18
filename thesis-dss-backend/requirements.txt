@@ -5,6 +5,7 @@ python-multipart==0.0.32
 pandas==3.0.3
 openpyxl==3.1.5
 numpy==2.4.6
+psycopg[binary]==3.3.10
 python-dotenv==1.1.0
 pytest==9.1.0
 python-jose[cryptography]==3.5.0

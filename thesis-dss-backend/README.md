@@ -84,11 +84,37 @@ random secret of at least 32 characters and HTTPS frontend origins.
 | `SESSION_TIMEOUT_MINUTES` | `30` | Inactivity lifetime of an in-memory analysis session |
 | `JWT_SECRET_KEY` | Required | Secret used to sign access tokens |
 | `JWT_EXPIRE_HOURS` | `24` | Access-token lifetime |
+| `DATABASE_URL` | Empty (SQLite); required in production | PostgreSQL/Supabase connection string |
 | `ANALYSIS_DB_PATH` | `analysis_history.db` in the current working directory | SQLite analysis-history database path |
 
 In production, startup rejects development-looking CORS origins and requires
 at least one HTTPS origin. Configure origins for the actual frontend
 deployment.
+
+## Database
+
+Without `DATABASE_URL` the API uses a local SQLite file and creates its tables
+at startup. With `DATABASE_URL` it uses PostgreSQL (Supabase), and the tables
+come from the SQL migrations in `../supabase/migrations/`.
+
+From the repository root:
+
+```bash
+npx supabase login
+npx supabase link --project-ref <project-ref>
+npx supabase db push --dry-run   # preview
+npx supabase db push             # apply
+```
+
+Never edit a migration that has already been applied. Add a new one with
+`npx supabase migration new <name>`.
+
+The Postgres integration test is opt-in and **wipes the target tables**; point
+it only at a disposable database with the migrations applied:
+
+```bash
+TEST_DATABASE_URL=postgresql://... python -m pytest tests/test_postgres.py
+```
 
 ## Run the API
 
