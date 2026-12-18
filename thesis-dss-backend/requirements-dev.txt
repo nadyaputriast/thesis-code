@@ -1,0 +1,4 @@
+# Test/CI dependencies. Not installed in the production image.
+-r requirements.txt
+pytest==9.1.0
+httpx2==2.16.0

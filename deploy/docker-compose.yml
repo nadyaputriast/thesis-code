@@ -1,0 +1,51 @@
+# Production stack for the VPS. Lives at /opt/thesis-dss/ on the server.
+# Deployed by .github/workflows/backend-deploy.yml; see docs/DEPLOYMENT.md.
+
+services:
+  api:
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE}:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: app.env
+    environment:
+      ENVIRONMENT: production
+    # The 2 GB VPS must keep room for the OS and Caddy; fail the container
+    # rather than let the kernel OOM-kill something else.
+    mem_limit: 1600m
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:

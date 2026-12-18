@@ -42,6 +42,8 @@ Clustering requires at least 10 customers to remain after preprocessing.
 - pip
 
 Install the pinned dependencies from [`requirements.txt`](requirements.txt).
+Run the tests with [`requirements-dev.txt`](requirements-dev.txt) instead, which
+adds `pytest` and the HTTP test client (the production image does not ship them).
 SQLite is provided by Python's standard library.
 
 ## Local setup
