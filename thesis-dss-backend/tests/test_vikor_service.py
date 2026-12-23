@@ -221,6 +221,69 @@ def test_execute_pipeline_ranks_every_cluster_and_caches_the_sweep(
     assert len(report["scenarios"]) == 121
 
 
+def test_execute_pipeline_prunes_reports_from_an_earlier_larger_k(
+    session_id, clustering_result, fahp_result
+):
+    session_store.set(session_id, "stability_report:cluster_0", {"old": 0})
+    session_store.set(session_id, "stability_report:cluster_1", {"old": 1})
+    session_store.set(session_id, "stability_report:cluster_2", {"old": 2})
+
+    inputs = _fixture_inputs(clustering_result, fahp_result)
+    result = VikorService.execute_pipeline(
+        session_id=session_id,
+        decision_matrix=inputs[0],
+        weights=inputs[1],
+        criteria_types=inputs[2],
+        centroids_raw=inputs[3],
+        target_vectors=inputs[4],
+        data_min=inputs[5],
+        data_max=inputs[6],
+        alternative_labels=inputs[7],
+    )
+
+    assert result["total_clusters"] == 2
+    assert session_store.get(session_id, "stability_report:cluster_0") != {"old": 0}
+    assert session_store.get(session_id, "stability_report:cluster_1") != {"old": 1}
+    assert session_store.get(session_id, "stability_report:cluster_2") is None
+
+
+def test_execute_pipeline_does_not_overwrite_cache_when_a_cluster_fails(
+    session_id, clustering_result, fahp_result, monkeypatch
+):
+    import app.services.vikor_service as vikor_module
+
+    session_store.set(session_id, "stability_report:cluster_0", {"old": 0})
+    session_store.set(session_id, "stability_report:cluster_1", {"old": 1})
+
+    calls = {"count": 0}
+    real_evaluate = vikor_module.evaluate_stability
+
+    def fail_on_second_cluster(**kwargs):
+        calls["count"] += 1
+        if calls["count"] == 2:
+            raise RuntimeError("synthetic failure")
+        return real_evaluate(**kwargs)
+
+    monkeypatch.setattr(vikor_module, "evaluate_stability", fail_on_second_cluster)
+
+    inputs = _fixture_inputs(clustering_result, fahp_result)
+    with pytest.raises(RuntimeError, match="synthetic failure"):
+        VikorService.execute_pipeline(
+            session_id=session_id,
+            decision_matrix=inputs[0],
+            weights=inputs[1],
+            criteria_types=inputs[2],
+            centroids_raw=inputs[3],
+            target_vectors=inputs[4],
+            data_min=inputs[5],
+            data_max=inputs[6],
+            alternative_labels=inputs[7],
+        )
+
+    assert session_store.get(session_id, "stability_report:cluster_0") == {"old": 0}
+    assert session_store.get(session_id, "stability_report:cluster_1") == {"old": 1}
+
+
 def test_execute_pipeline_accepts_boundary_betas_and_labels_shorter_than_alternatives(
     session_id, clustering_result, fahp_result
 ):

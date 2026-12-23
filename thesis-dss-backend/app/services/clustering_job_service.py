@@ -23,6 +23,7 @@ from app.config import settings
 from app.db.clustering_job_store import clustering_job_store
 from app.db.session_store import SessionNotFoundError, session_store
 from app.services.clustering_service import ClusteringService
+from app.services.vikor_service import invalidate_vikor_cache
 
 logger = logging.getLogger(__name__)
 
@@ -149,6 +150,9 @@ def _run_job(
         # will already be rejecting the poll, and the result cannot be cached.
         try:
             session_store.set(session_id, "clustering_result", response_payload)
+            # New centroids / cluster count invalidate any VIKOR ranking and
+            # sweep computed from the previous clustering result.
+            invalidate_vikor_cache(session_id)
         except SessionNotFoundError:
             logger.warning(
                 "Clustering job %s finished after session %s expired; "

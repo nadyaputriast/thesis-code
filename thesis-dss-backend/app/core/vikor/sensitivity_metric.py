@@ -66,7 +66,7 @@ def evaluate_stability(
                 stable_top_count_full += 1
             
             # De-duplicate beta=1 rows for TRS_unique
-            is_unique_scenario = not (beta == 1.0 and v != 0.5)
+            is_unique_scenario = not (beta == 1.0 and v != baseline_v)  # only beta=1.0 rows with v != 0.5 are duplicates of the baseline scenario
             
             if is_unique_scenario:
                 total_unique += 1
@@ -88,8 +88,8 @@ def evaluate_stability(
     trs_unique = (stable_top_count_unique / float(total_unique)) * 100.0
     
     return {
-        "baseline_v": 0.5,
-        "baseline_beta": 0.0,
+        "baseline_v": baseline_v,
+        "baseline_beta": baseline_beta,
         "trs_full_percent": trs_full,
         "trs_unique_percent": trs_unique,
         "scenarios": results

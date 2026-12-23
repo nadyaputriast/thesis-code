@@ -113,6 +113,34 @@ def test_compare_returns_a_job_then_the_completed_legacy_payload(
     assert fetched.json() == body
 
 
+def test_compare_invalidates_downstream_vikor_cache(
+    client, sensitivity_session, make_records, fast_clustering
+):
+    session_store.set(sensitivity_session, "raw_records", make_records(40, seed=5))
+    session_store.set(
+        sensitivity_session,
+        "field_mapping",
+        {
+            "customer_id_field": "Customer ID",
+            "date_field": "Transaction Date",
+            "amount_field": "Transaction Amount",
+            "transaction_id_field": "Transaction ID",
+            "date_format": None,
+        },
+    )
+
+    start = client.post(
+        "/api/clustering/compare", params={"session_id": sensitivity_session}
+    )
+    assert start.status_code == 200, start.text
+    status = _wait_for_job(client, sensitivity_session, start.json()["job_id"])
+    assert status["status"] == "completed", status
+
+    assert session_store.get(sensitivity_session, "vikor_result") is None
+    assert session_store.get(sensitivity_session, "stability_report:cluster_0") is None
+    assert session_store.get(sensitivity_session, "stability_report:cluster_1") is None
+
+
 def test_compare_reports_structural_errors_in_the_job(
     client, session_id, fast_clustering
 ):

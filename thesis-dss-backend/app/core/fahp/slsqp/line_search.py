@@ -113,11 +113,21 @@ def _slope_at_current(grad_f, p, x, constraints, mu):
         return slope
 
     g = eval_inequality(constraints, x)
-    total_violation = float(np.sum(np.maximum(0.0, -g)))
     h = eval_equality(constraints, x)
-    total_eq_violation = float(np.sum(np.abs(h)))
 
-    penalty_slope = -mu * (total_violation + total_eq_violation)
+    # Turunan berarah eksak dari penalti kuadrat L2:
+    # 2 * mu * (h^T (A_eq @ p) - sum_{g_k < 0} (-g_k) * (a_k^T p))
+    eq_term = float(np.dot(h, constraints["A_eq"] @ p)) if len(h) > 0 else 0.0
+
+    viol_g = np.maximum(0.0, -g)
+    ineq_mask = g < 0.0
+    if np.any(ineq_mask):
+        ineq_p = constraints["A_ineq"][ineq_mask] @ p
+        ineq_term = float(np.dot(viol_g[ineq_mask], ineq_p))
+    else:
+        ineq_term = 0.0
+
+    penalty_slope = 2.0 * mu * (eq_term - ineq_term)
     return slope + penalty_slope
 
 

@@ -687,6 +687,17 @@ def get_vikor_scenario(
     assert_session_access(session_id, user)
     v = _snap_scenario_value(v, "v")
     beta = _snap_scenario_value(beta, "beta")
+    vikor = session_store.get(session_id, "vikor_result")
+    if vikor is not None:
+        total_clusters = vikor.get("total_clusters")
+        if total_clusters is not None and cluster_index >= total_clusters:
+            raise ApiError(
+                400,
+                "cluster_out_of_range",
+                f"cluster_index={cluster_index} is out of range for this session "
+                f"(total_clusters={total_clusters}, valid range "
+                f"[0, {total_clusters - 1}]).",
+            )
     report = session_store.get(session_id, f"stability_report:cluster_{cluster_index}")
     if report is None:
         raise ApiError(404, "result_not_ready", "Run VIKOR first.")

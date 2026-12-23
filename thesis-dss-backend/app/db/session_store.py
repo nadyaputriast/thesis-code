@@ -171,6 +171,25 @@ class SessionStore:
             if session is not None:
                 session["data"].pop(key, None)
 
+    def delete_prefix(self, session_id: str, prefix: str) -> int:
+        """Remove every key in the session that starts with `prefix`.
+
+        Returns the number of removed keys. Used to drop a whole family of
+        downstream cache entries (e.g. all `stability_report:cluster_` keys)
+        when the inputs that produced them are replaced. Unknown or expired
+        sessions are a no-op.
+        """
+        with self._lock:
+            self._purge_if_expired(session_id)
+            session = self._sessions.get(session_id)
+            if session is None:
+                return 0
+            data = session["data"]
+            keys = [key for key in data if key.startswith(prefix)]
+            for key in keys:
+                del data[key]
+            return len(keys)
+
     def end_session(self, session_id: str) -> None:
         """Explicitly discard an entire session (all keys) immediately."""
         with self._lock:

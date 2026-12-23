@@ -149,6 +149,19 @@ def test_scenario_rejects_off_grid_values(client, sensitivity_session):
     assert response.json()["code"] == "invalid_scenario"
 
 
+def test_scenario_rejects_a_cluster_outside_total_clusters(
+    client, sensitivity_session
+):
+    response = client.get(
+        "/api/vikor/scenario",
+        params={"session_id": sensitivity_session, "cluster_index": 2},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "cluster_out_of_range"
+    assert "total_clusters=2" in response.json()["detail"]
+
+
 def test_scenario_returns_the_cached_ranking(client, seeded_session):
     calculate = _post_calculate(client, seeded_session, beta=0.3)
     assert calculate.status_code == 200, calculate.text

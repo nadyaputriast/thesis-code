@@ -20,6 +20,19 @@ from app.db.session_store import session_store
 BASE_V = 0.5
 BASE_BETA = 0.8
 
+STABILITY_REPORT_PREFIX = "stability_report:cluster_"
+
+
+def invalidate_vikor_cache(session_id: str) -> None:
+    """Drop VIKOR output and every per-cluster sweep for this session.
+
+    Called after an upstream input changes (FAHP weights or clustering
+    result). The old ranking and sensitivity heatmaps would otherwise keep
+    being served from cache even though they no longer match the inputs.
+    """
+    session_store.delete(session_id, "vikor_result")
+    session_store.delete_prefix(session_id, STABILITY_REPORT_PREFIX)
+
 
 def _minmax_normalize(
     centroids_raw: np.ndarray,
@@ -68,7 +81,7 @@ def _minmax_normalize(
     out[:, positive] = (raw[:, positive] - low[positive]) / (
         span[positive] + 1e-9
     )
-    return out
+    return out.clip(0.0, 1.0)  # guard against floating-point overshoot
 
 
 class VikorService:
@@ -233,6 +246,7 @@ class VikorService:
 
         num_clusters = centroids_norm.shape[0]
         cluster_results = []
+        staged_reports = []
 
         # 2. Iterate through each cluster to generate specific, personalized
         #    strategy rankings
@@ -253,12 +267,11 @@ class VikorService:
                 cluster_distances=cluster_distances
             )
 
-            # 4. Cache the full 121-scenario sweep in the session so
-            #    SensitivityService can reuse it for the /sensitivity
-            #    dashboard without recomputing all 121 modified_vikor() calls.
-            session_store.set(session_id, f"stability_report:cluster_{c_idx}", stability_report)
+            # Stage the sweep; cache writes happen only after every cluster
+            # succeeds (see commit below).
+            staged_reports.append((c_idx, stability_report))
 
-            # 5. Pull the requested scenario out of the sweep instead of
+            # 4. Pull the requested scenario out of the sweep instead of
             #    re-running modified_vikor().
             base_result = find_scenario(
                 stability_report, v=BASE_V, beta=beta
@@ -291,6 +304,17 @@ class VikorService:
                     # "scenarios": stability_report["scenarios"] # Uncomment if you need the full 121 raw dumps
                 }
             })
+
+        # 5. Commit the sweeps only after the loop completed. Clearing the
+        #    prefix first also removes reports left over from a previous run
+        #    with more clusters (e.g. the user re-clustered with a smaller k).
+        session_store.delete_prefix(session_id, STABILITY_REPORT_PREFIX)
+        for c_idx, stability_report in staged_reports:
+            session_store.set(
+                session_id,
+                f"{STABILITY_REPORT_PREFIX}{c_idx}",
+                stability_report,
+            )
 
         return {
             "status": "success",

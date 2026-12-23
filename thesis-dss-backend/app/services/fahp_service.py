@@ -9,7 +9,7 @@ from app.db import metadata_repo
 
 class FAHPService:
     @staticmethod
-    def build_intensity_matrix_from_comparison(n_criteria: int, comparisons: list) -> list:
+    def _build_intensity_matrix_from_comparison(n_criteria: int, pairs: list[tuple[int, int, float, str]]) -> list:
         """
                 Build the full n x n Saaty intensity matrix that build_tfn_matrix()
                 expects, from the flat list of pairwise comparisons a FAHPRequest
@@ -19,9 +19,8 @@ class FAHPService:
                 ----------
                 n_criteria : int
                     n. Matches FAHPRequest.n_criteria.
-                comparisons : list
-                    Each item must have .i, .j, .intensity attributes (a
-                    PairwiseComparison, or anything duck-typed the same way).
+                pairs : list[tuple[int, int, float, str]]
+                    Each item is a tuple (i, j, intensity, preferred) representing a pairwise comparison.
                     FAHPRequest's own validators already guarantee, before this
                     method is ever called, that: every i<j pair appears exactly
                     once, no pair is duplicated, and no index is out of range --
@@ -44,11 +43,16 @@ class FAHPService:
                 """
                 
         matrix = [[1.0 for _ in range(n_criteria)] for _ in range(n_criteria)]
-        for c in comparisons:
-            preferred = getattr(c, "preferred", "i")
-            matrix[c.i][c.j] = (
-                1.0 / float(c.intensity) if preferred == "j" else float(c.intensity)
-            )
+        for i, j, intensity, preferred in pairs:
+            if not (0 <= i < j < n_criteria):
+                raise ValueError(f"Invalid pair indices ({i}, {j}) for n={n_criteria}; expected 0 <= i < j < n.")
+            val = float(intensity)
+            if val <= 0.0:
+                raise ValueError(f"Intensity must be positive, got {val}.")
+            pref = str(preferred).strip().lower()
+            if pref not in ("i", "j"):
+                raise ValueError(f"preferred must be 'i' or 'j', got {preferred!r}.")
+            matrix[i][j] = 1.0 / val if pref == "j" else val
         return matrix
         
     @staticmethod
@@ -132,16 +136,25 @@ class FAHPService:
         return {w["label"]: w["normalized"] for w in execute_pipeline_result["weights"]}
     
     @staticmethod
-    def build_intensity_matrix_from_comparison_dicts(n_criteria: int, comparisons: list) -> list:
-        matrix = [[1.0 for _ in range(n_criteria)] for _ in range(n_criteria)]
+    def build_intensity_matrix_from_comparison(n_criteria: int, comparisons: list) -> list:
+        """Public entry point for building the intensity matrix from comparisons.
+
+        Accepts either pydantic/dict comparison objects (the API contract: each
+        item exposes i, j, intensity and an optional preferred) and delegates to
+        the tuple-based internal builder.
+        """
+        pairs = []
         for c in comparisons:
-            preferred = c.get("preferred", "i")
-            matrix[c["i"]][c["j"]] = (
-                1.0 / float(c["intensity"])
-                if preferred == "j"
-                else float(c["intensity"])
-            )
-        return matrix
+            if isinstance(c, dict):
+                pairs.append((c["i"], c["j"], c["intensity"], c.get("preferred", "i")))
+            else:
+                pairs.append((c.i, c.j, c.intensity, getattr(c, "preferred", "i")))
+        return FAHPService._build_intensity_matrix_from_comparison(n_criteria, pairs)
+
+    @staticmethod
+    def build_intensity_matrix_from_comparison_dicts(n_criteria: int, comparisons: list) -> list:
+        return FAHPService.build_intensity_matrix_from_comparison(n_criteria, comparisons)
+
     
     @staticmethod
     def solve_hierarchy(node: dict = None, current_global_weight: float = 1.0, cr_log: dict = None) -> dict:

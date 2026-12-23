@@ -205,11 +205,11 @@ def test_phase6_structural_checks():
 
     # (c) Σ wM_i = 1
     ok3 = assert_close(float(np.sum(result.wM)), 1.0, tol,
-                       "Σ wM_i = 1 (constraint 3)")
+                       "sum(wM_i) = 1 (constraint 3)")
 
     # (d) Σ (wL_i + wU_i) = 2
     ok4 = assert_close(float(np.sum(result.wL + result.wU)), 2.0, tol,
-                       "Σ(wL_i + wU_i) = 2 (constraint 4)")
+                       "sum(wL_i + wU_i) = 2 (constraint 4)")
 
     # (e) J_final is non-negative
     ok5 = assert_true(result.J_final >= 0.0,
@@ -262,9 +262,9 @@ def test_n4_scales_correctly():
     )
     ok2 = assert_true(all_ordered, "wU_i >= wM_i >= wL_i > 0 for all i")
 
-    ok3 = assert_close(float(np.sum(result.wM)), 1.0, 1e-6, "Σ wM = 1")
+    ok3 = assert_close(float(np.sum(result.wM)), 1.0, 1e-6, "sum(wM) = 1")
     ok4 = assert_close(float(np.sum(result.wL + result.wU)), 2.0, 1e-6,
-                       "Σ(wL+wU) = 2")
+                       "sum(wL+wU) = 2")
 
     wM = result.wM
     ok5 = assert_true(wM[0] > wM[1] > wM[2] > wM[3],

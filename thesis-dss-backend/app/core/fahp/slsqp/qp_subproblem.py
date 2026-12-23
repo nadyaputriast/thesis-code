@@ -135,10 +135,11 @@ def solve_qp_subproblem(B, grad, x, constraints, active_ineq=None,
     Active-set loop (matches roadmap 3.2 / 3.3 exactly):
         1. Solve the EQP for the current working set (equalities + the
            inequalities currently marked active).
-        2. If any active inequality has a NEGATIVE multiplier, it is no
-           longer "helping" (pushing the solution in a useful direction
-           is what a positive multiplier on a >=0 constraint means) --
-           drop the most negative one from the working set and re-solve.
+        2. If any active inequality has an INVALID-sign multiplier (true
+           dual mu < 0, which in this KKT layout is lam > 0 -- see the
+           sign-convention note in the loop), that constraint is no longer
+           "helping" -- drop the most invalid one from the working set and
+           re-solve.
         3. Otherwise, check every inactive inequality at the candidate
            point x + p. If any of them would be violated, add the most
            violated one to the working set and re-solve.
@@ -250,17 +251,22 @@ def solve_qp_subproblem(B, grad, x, constraints, active_ineq=None,
 
         worst_idx = None
         worst_val = -VIOLATION_TOLERANCE
-        for row_idx in range(A_ineq.shape[0]):
-            if row_idx in active_ineq:
-                continue
-            if g_candidate_all[row_idx] < worst_val:
-                worst_val = g_candidate_all[row_idx]
-                worst_idx = row_idx
+        n_vars = A_ineq.shape[1]
+        if A_active.shape[0] < n_vars:
+            current_rank = np.linalg.matrix_rank(A_active)
+            for row_idx in range(A_ineq.shape[0]):
+                if row_idx in active_ineq:
+                    continue
+                if g_candidate_all[row_idx] < worst_val:
+                    candidate_A = np.vstack([A_active, A_ineq[row_idx:row_idx + 1]])
+                    if np.linalg.matrix_rank(candidate_A) > current_rank:
+                        worst_val = g_candidate_all[row_idx]
+                        worst_idx = row_idx
 
         if worst_idx is not None:
             if verbose:
                 print(f"  [QP iter {iteration}] activating "
-                      f"{labels[worst_idx]} (violation={worst_val:.3e})")
+                        f"{labels[worst_idx]} (violation={worst_val:.3e})")
             active_ineq.add(worst_idx)
             continue  # re-solve with the larger working set
 

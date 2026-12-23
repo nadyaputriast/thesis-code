@@ -13,6 +13,7 @@ from app.schemas.fahp_schema import (
     FAHPResponse,
 )
 from app.services.fahp_service import FAHPService
+from app.services.vikor_service import invalidate_vikor_cache
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,10 @@ def calculate_fahp_weights(
         ) from e
 
     session_store.set(session_id, "fahp_result", result)
+    # A standalone flat FAHP does not feed VIKOR (different label set), but if
+    # anything downstream was cached it is still safer to drop it than serve a
+    # stale ranking.
+    invalidate_vikor_cache(session_id)
     return result
 
 
@@ -164,6 +169,8 @@ def calculate_hierarchy(
         ) from e
 
     session_store.set(session_id, "fahp_hierarchical_result", result)
+    # VIKOR and the sensitivity sweeps were computed from the old weights.
+    invalidate_vikor_cache(session_id)
     return result
 
 

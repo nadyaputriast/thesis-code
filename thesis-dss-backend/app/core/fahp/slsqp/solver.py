@@ -245,7 +245,7 @@ def solve_slsqp(l_matrix, m_matrix, u_matrix, n,
             p, active_ineq, _ = solve_qp_subproblem(
                 B, grad, w, constraints, active_ineq=active_ineq
             )
-        except RuntimeError as e:
+        except (ValueError, RuntimeError) as e:
             if verbose:
                 print(f"\n  [WARNING] QP subproblem failed at iter {iteration}: {e}")
                 print(f"  Resetting active set and retrying with identity Hessian.")
@@ -268,7 +268,7 @@ def solve_slsqp(l_matrix, m_matrix, u_matrix, n,
         # Descent direction check — if slope >= 0, B has gone bad.
         # Reset B to identity (guaranteed positive definite) and re-solve.
         slope = float(np.dot(grad, p))
-        if slope >= 0.0:
+        if viol < tol and slope >= 0.0:
             if verbose:
                 print(f"\n  [WARNING] non-descent direction at iter {iteration} "
                       f"(slope={slope:.3e}). Resetting B to identity.")
@@ -298,6 +298,8 @@ def solve_slsqp(l_matrix, m_matrix, u_matrix, n,
                 print(f"\n  [WARNING] line search failed at iter {iteration}: {e}")
                 print(f"  Taking a small fallback step (alpha=1e-4).")
             alpha = 1e-4
+            while alpha > 1e-12 and not np.all(w + alpha * p > 0.0):
+                alpha *= 0.5
 
         if verbose:
             print(f"  {alpha:>10.4e}")
@@ -321,7 +323,7 @@ def solve_slsqp(l_matrix, m_matrix, u_matrix, n,
         if alpha < 1e-6 and iteration > 5:
             grad_norm_new = float(np.max(np.abs(grad_new)))
             if len(grad_norm_history) >= 3:
-                recent_improvement = grad_norm_history[-1] - grad_norm_new
+                recent_improvement = grad_norm_history[-3] - grad_norm_new
                 if abs(recent_improvement) < 1e-10:
                     if verbose:
                         print(f"  [STALL DETECTED at iter {iteration}] "                              f"alpha={alpha:.2e}, grad_norm unchanged. "                              f"Resetting B to identity.")

@@ -32,6 +32,35 @@ def test_create_read_write_delete_roundtrip():
     assert store.get_company_id(sid) is None
 
 
+def test_delete_prefix_removes_only_matching_keys_and_reports_count():
+    store = SessionStore(timeout_seconds=60)
+    sid = store.create_session(1)
+    store.set(sid, "stability_report:cluster_0", "a")
+    store.set(sid, "stability_report:cluster_1", "b")
+    store.set(sid, "vikor_result", "c")
+
+    assert store.delete_prefix(sid, "stability_report:cluster_") == 2
+    assert store.has_key(sid, "stability_report:cluster_0") is False
+    assert store.has_key(sid, "stability_report:cluster_1") is False
+    assert store.get(sid, "vikor_result") == "c"
+
+    # No remaining matches / unknown session are no-ops.
+    assert store.delete_prefix(sid, "stability_report:cluster_") == 0
+    assert store.delete_prefix("missing", "anything") == 0
+
+
+def test_delete_prefix_purges_expired_session(monkeypatch):
+    store = SessionStore(timeout_seconds=10)
+    now = {"value": 1000.0}
+    monkeypatch.setattr(time, "time", lambda: now["value"])
+    sid = store.create_session(1)
+    store.set(sid, "stability_report:cluster_0", "a")
+
+    now["value"] += 11
+    assert store.delete_prefix(sid, "stability_report:cluster_") == 0
+    assert sid not in store._sessions
+
+
 def test_set_on_missing_session_raises_instead_of_creating_orphan():
     store = SessionStore(timeout_seconds=60)
     with pytest.raises(SessionNotFoundError):

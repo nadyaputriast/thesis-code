@@ -93,6 +93,21 @@ def test_flat_calculate_hides_another_companys_session(client, session_id):
 
 # ---------------------------------------------------------- hierarchy calc
 
+def test_flat_calculate_invalidates_stale_vikor_caches(
+    client, sensitivity_session
+):
+    response = client.post(
+        "/api/fahp/calculate",
+        params={"session_id": sensitivity_session},
+        json=_flat_request(labels=["A", "B"]),
+    )
+
+    assert response.status_code == 200, response.text
+    assert session_store.get(sensitivity_session, "vikor_result") is None
+    assert session_store.get(sensitivity_session, "stability_report:cluster_0") is None
+    assert session_store.get(sensitivity_session, "stability_report:cluster_1") is None
+
+
 def test_default_hierarchy_runs_and_is_cached(client, session_id):
     response = client.post(
         "/api/fahp/calculate-hierarchy", params={"session_id": session_id}
@@ -106,6 +121,20 @@ def test_default_hierarchy_runs_and_is_cached(client, session_id):
     assert sum(body["vikor_weight_vector"]) == pytest.approx(1.0, abs=1e-6)
     assert set(body["consistency_log"]) == {"root", "Risiko", "Hubungan"}
     assert session_store.get(session_id, "fahp_hierarchical_result") == body
+
+
+def test_hierarchy_recalculate_invalidates_stale_vikor_caches(
+    client, sensitivity_session
+):
+    response = client.post(
+        "/api/fahp/calculate-hierarchy", params={"session_id": sensitivity_session}
+    )
+
+    assert response.status_code == 200, response.text
+    assert session_store.get(sensitivity_session, "fahp_hierarchical_result")
+    assert session_store.get(sensitivity_session, "vikor_result") is None
+    assert session_store.get(sensitivity_session, "stability_report:cluster_0") is None
+    assert session_store.get(sensitivity_session, "stability_report:cluster_1") is None
 
 
 def test_custom_hierarchy_uses_the_supplied_leaf_labels(client, session_id):
